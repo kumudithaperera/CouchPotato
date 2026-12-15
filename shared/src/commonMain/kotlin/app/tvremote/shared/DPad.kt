@@ -2,19 +2,19 @@ package app.tvremote.shared
 
 // Copied from the Android phone app (ui/Controls.kt, ui/Kit.kt, ui/Theme.kt). Keep the look in step.
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.absoluteOffset
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,15 +24,9 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -42,11 +36,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import app.tvremote.atv.Keys
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -69,26 +61,43 @@ internal fun isDark(appearance: Appearance): Boolean = when (appearance) {
 }
 
 private class Palette(
-    val ground: Color, val panel: Color, val key: Color, val seam: Color, val bone: Color, val dim: Color,
-    val signal: Color, val ok: Color, val fault: Color, val keyHighlight: Color, val keyLip: Color, val signalLip: Color,
+    val ground: Color,
+    /** Quiet fills: soft buttons, fields, sheets and touch surfaces. */
+    val panel: Color,
+    val seam: Color,
+    /** Text and icons on [ground] and [panel]. */
+    val bone: Color,
+    val dim: Color,
+    /** The fill of the one main action, and of a selected choice. */
+    val primary: Color,
+    val onPrimary: Color,
+    val fault: Color,
+    /** The remote's own shapes (direction circle, round keys, rocker): near black in both palettes. */
+    val shape: Color,
+    val onShape: Color,
+    val shapeDim: Color,
+    val shapeSeam: Color,
 )
 
-/** Palette from the Doop canvas brief: a 1970s moulded-plastic pocket calculator, in black or in cream. */
+/**
+ * The "minimal, Inter" palette from the Doop canvas: black, dark grey and off-white. The greys are lighter than the
+ * canvas's, which made keys all but vanish into the black on a real screen.
+ */
 private val DarkPalette = Palette(
-    ground = Color(0xFF121211), panel = Color(0xFF1C1C1A), key = Color(0xFF2C2B29), seam = Color(0xFF3B3A37),
-    bone = Color(0xFFEDEAE2), dim = Color(0xFFA5A29A), signal = Color(0xFFF4BE1D), ok = Color(0xFF7CC27F),
-    fault = Color(0xFFF0705A), keyHighlight = Color(0xFF3F3E3A), keyLip = Color(0xFF000000), signalLip = Color(0xFF7A5E06),
+    ground = Color(0xFF000000), panel = Color(0xFF1F1F1F), seam = Color(0xFF363636), bone = Color(0xFFEEEEEC),
+    dim = Color(0xFF9A9A96), primary = Color(0xFFEEEEEC), onPrimary = Color(0xFF000000), fault = Color(0xFFF0705A),
+    shape = Color(0xFF2A2A2A), onShape = Color(0xFFEEEEEC), shapeDim = Color(0xFF9A9A96), shapeSeam = Color(0xFF4A4A4A),
 )
 
 private val LightPalette = Palette(
-    ground = Color(0xFFEFEDE6), panel = Color(0xFFE4E1D8), key = Color(0xFFD6D3C9), seam = Color(0xFFC4C0B4),
-    bone = Color(0xFF1D1C1A), dim = Color(0xFF6B6860), signal = Color(0xFFF4BE1D), ok = Color(0xFF3E8E43),
-    fault = Color(0xFFBE4029), keyHighlight = Color(0xFFF6F4EE), keyLip = Color(0xFFA9A59A), signalLip = Color(0xFFB58A0A),
+    ground = Color(0xFFD6D6D2), panel = Color(0xFFE6E6E2), seam = Color(0xFFB4B4AE), bone = Color(0xFF111111),
+    dim = Color(0xFF4F4F49), primary = Color(0xFF111111), onPrimary = Color(0xFFF2F2EF), fault = Color(0xFFA8341F),
+    shape = Color(0xFF111111), onShape = Color(0xFFF2F2EF), shapeDim = Color(0xFF9A9A95), shapeSeam = Color(0xFF3A3A38),
 )
 
 /**
  * The colours every screen uses. They read from the current palette, so a screen redraws when
- * [useAppearance] switches between light and dark.
+ * [use] switches between light and dark.
  */
 internal object Tok {
     private var palette by mutableStateOf(DarkPalette)
@@ -100,125 +109,130 @@ internal object Tok {
 
     val Ground get() = palette.ground
     val Panel get() = palette.panel
-    val Key get() = palette.key
     val Seam get() = palette.seam
     val Bone get() = palette.bone
     val Dim get() = palette.dim
-    val Ok get() = palette.ok
+    val Primary get() = palette.primary
+    val OnPrimary get() = palette.onPrimary
     val Fault get() = palette.fault
-    val Signal get() = palette.signal
-    val KeyHighlight get() = palette.keyHighlight
-    val KeyLip get() = palette.keyLip
-    val SignalLip get() = palette.signalLip
-
-    /** Text and icons on the yellow key: dark in both palettes. */
-    val OnSignal = Color(0xFF121211)
+    val Shape get() = palette.shape
+    val OnShape get() = palette.onShape
+    val ShapeDim get() = palette.shapeDim
+    val ShapeSeam get() = palette.shapeSeam
 }
 
-/** Corner radii: between a pill and a square. */
+/** Corner radii. Buttons and fields are pills; these are for cards, sheets and touch surfaces. */
 internal object Radius {
     val Small = 8.dp
-    val Medium = 12.dp
-    val Large = 18.dp
+    val Medium = 20.dp
+    val Large = 36.dp
     /** Pill-shaped keys, chips and buttons. */
-    val Key = 16.dp
+    val Key = 50
 }
 
-/** [chevron] is the arrow's Lucide icon (ISC licence) as three points on a 24x24 grid. */
-internal enum class DPadKey(val label: String, val chevron: List<Offset>) {
-    Up("Up", listOf(Offset(18f, 15f), Offset(12f, 9f), Offset(6f, 15f))),
-    Down("Down", listOf(Offset(6f, 9f), Offset(12f, 15f), Offset(18f, 9f))),
-    Left("Left", listOf(Offset(15f, 18f), Offset(9f, 12f), Offset(15f, 6f))),
-    Right("Right", listOf(Offset(9f, 18f), Offset(15f, 12f), Offset(9f, 6f))),
-    Ok("OK", emptyList()),
+/** The colour of text and icons on the surface they sit on; keys and buttons set it for their content. */
+internal val LocalContent = compositionLocalOf { Color.Unspecified }
+
+/** How a key is filled: [Shape] for the remote's own keys, [Soft] for quiet ones, [Primary] for the main action. */
+internal enum class Tone { Shape, Soft, Primary }
+
+/**
+ * The D-pad: one circle with a dot for each direction and an unlabelled OK ring in the middle, proportioned like
+ * the design's 320dp circle at any [diameter]. [outline] draws it with no fill, for when there is no TV to drive.
+ * [onKey] gets the TV key code.
+ */
+@Composable
+internal fun DPad(onKey: (Int) -> Unit, enabled: Boolean, diameter: Dp = 320.dp, outline: Boolean = false) {
+    val unit = diameter / 320f
+    Box(
+        Modifier.size(diameter).clip(CircleShape)
+            .background(if (outline) Color.Transparent else Tok.Shape)
+            .alpha(if (enabled || outline) 1f else 0.5f),
+    ) {
+        val dot = if (outline) Tok.Seam else Tok.ShapeDim
+        // Each arrow is a zone much larger than its dot: from the rim to the OK ring.
+        val across = unit * 148f
+        val deep = unit * 86f
+        val inset = unit * 30f
+        // Absolute alignment: Left and Right must not flip in right-to-left languages.
+        ArrowZone("Up", enabled, dot, Modifier.align(Alignment.TopCenter).size(across, deep), Alignment.TopCenter, inset) { onKey(Keys.DPAD_UP) }
+        ArrowZone("Down", enabled, dot, Modifier.align(Alignment.BottomCenter).size(across, deep), Alignment.BottomCenter, inset) { onKey(Keys.DPAD_DOWN) }
+        ArrowZone("Left", enabled, dot, Modifier.align(AbsoluteAlignment.CenterLeft).size(deep, across), AbsoluteAlignment.CenterLeft, inset) { onKey(Keys.DPAD_LEFT) }
+        ArrowZone("Right", enabled, dot, Modifier.align(AbsoluteAlignment.CenterRight).size(deep, across), AbsoluteAlignment.CenterRight, inset) { onKey(Keys.DPAD_RIGHT) }
+
+        var pressed by remember { mutableStateOf(false) }
+        Box(
+            Modifier.align(Alignment.Center).size(unit * 148f).clip(CircleShape)
+                .background(if (pressed) lerp(Tok.Shape, Tok.OnShape, 0.18f) else Color.Transparent)
+                .border(1.5.dp, if (outline) Tok.Seam else Tok.ShapeSeam, CircleShape)
+                .remoteKeyInput("OK", enabled, repeat = false, onPress = { onKey(Keys.DPAD_CENTER) }) { pressed = it },
+        )
+    }
+}
+
+/** One side of the circle: a held key that shows itself by its dot growing. */
+@Composable
+private fun ArrowZone(
+    description: String,
+    enabled: Boolean,
+    dot: Color,
+    modifier: Modifier,
+    edge: Alignment,
+    inset: Dp,
+    onPress: () -> Unit,
+) {
+    var pressed by remember { mutableStateOf(false) }
+    Box(modifier.remoteKeyInput(description, enabled, repeat = true, onPress = onPress) { pressed = it }, contentAlignment = edge) {
+        // The dot's centre sits [inset] from the rim whether it is resting or pressed.
+        val size = if (pressed) 14.dp else 6.dp
+        Box(Modifier.padding(inset - size / 2).size(size).background(if (pressed) Tok.OnShape else dot, CircleShape))
+    }
 }
 
 /**
- * The D-pad ring: a panel disc with arrow keys and a yellow OK, proportioned like the design's 276dp ring
- * (68dp arrows, 100dp OK, 10dp from the rim) at any [diameter].
+ * A remote key: round when it is as wide as it is tall, a pill otherwise. See [remoteKeyInput] for how it fires.
+ * [content] inherits the colour that reads on the fill. A disabled key is dimmed and inert.
  */
-@Composable
-internal fun DPad(onKey: (DPadKey) -> Unit, diameter: Dp, enabled: Boolean = true) {
-    val arrowSize = diameter * (68f / 276f)
-    val okSize = diameter * (100f / 276f)
-    val rim = diameter * (10f / 276f)
-    val mid = (diameter - arrowSize) / 2
-    val far = diameter - arrowSize - rim
-    // Absolute alignment and offsets: Left and Right must not flip in right-to-left languages.
-    Box(Modifier.size(diameter).background(Tok.Panel, RoundedCornerShape(Radius.Large)), contentAlignment = AbsoluteAlignment.TopLeft) {
-        @Composable
-        fun Arrow(key: DPadKey, x: Dp, y: Dp) {
-            PhysicalKey(key.label, { onKey(key) }, Modifier.size(arrowSize).absoluteOffset(x, y), repeat = true, enabled = enabled) {
-                Chevron(key.chevron)
-            }
-        }
-        Arrow(DPadKey.Up, mid, rim)
-        Arrow(DPadKey.Down, mid, far)
-        Arrow(DPadKey.Left, rim, mid)
-        Arrow(DPadKey.Right, far, mid)
-        val okAt = (diameter - okSize) / 2
-        PhysicalKey(DPadKey.Ok.label, { onKey(DPadKey.Ok) }, Modifier.size(okSize).absoluteOffset(okAt, okAt), primary = true, enabled = enabled) {
-            BasicText(DPadKey.Ok.label, style = TextStyle(color = if (enabled) Tok.OnSignal else Tok.Bone, fontSize = 20.sp, fontWeight = FontWeight.Bold))
-        }
-    }
-}
-
-@Composable
-private fun Chevron(points: List<Offset>) {
-    Canvas(Modifier.size(28.dp)) {
-        val unit = size.width / 24f
-        val path = Path().apply {
-            moveTo(points[0].x * unit, points[0].y * unit)
-            points.drop(1).forEach { lineTo(it.x * unit, it.y * unit) }
-        }
-        drawPath(path, Tok.Bone, style = Stroke(width = 2 * unit, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    }
-}
-
-/** A physical remote key. See [remoteKeyInput] for how it fires. A disabled key is dimmed and inert. */
 @Composable
 internal fun PhysicalKey(
     description: String,
     onPress: () -> Unit,
     modifier: Modifier,
     repeat: Boolean = false,
-    primary: Boolean = false,
     enabled: Boolean = true,
+    tone: Tone = Tone.Shape,
     content: @Composable BoxScope.() -> Unit,
 ) {
     var pressed by remember { mutableStateOf(false) }
-    val lit = primary && enabled
-    val fill = when {
-        lit -> Tok.Signal
-        pressed -> Tok.Seam
-        else -> Tok.Key
+    val (fill, on) = when (tone) {
+        Tone.Shape -> Tok.Shape to Tok.OnShape
+        Tone.Soft -> Tok.Panel to Tok.Bone
+        Tone.Primary -> Tok.Primary to Tok.OnPrimary
     }
     Box(
         modifier
-            .alpha(if (enabled) 1f else 0.45f)
-            .keyCap(fill, if (lit) Tok.SignalLip else Tok.KeyLip, if (lit) null else Tok.KeyHighlight, pressed)
+            .alpha(if (enabled) 1f else 0.4f)
+            .clip(RoundedCornerShape(Radius.Key))
+            .background(if (pressed) lerp(fill, on, 0.18f) else fill)
             .remoteKeyInput(description, enabled, repeat, onPress) { pressed = it },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.offset(y = if (pressed) 2.dp else 0.dp), contentAlignment = Alignment.Center, content = content)
+        CompositionLocalProvider(LocalContent provides on) { content() }
     }
 }
 
-/** Draws a moulded round key: a 2dp lip below and a 1dp highlight along the top edge. */
-internal fun Modifier.keyCap(fill: Color, lip: Color, highlight: Color?, pressed: Boolean): Modifier =
-    drawBehind {
-        // A key is a rounded rectangle, not a pill: the corner is about a third of its short side.
-        val r = CornerRadius(minOf(size.width, size.height) * 0.3f)
-        val lipH = 2.dp.toPx()
-        val dy = if (pressed) lipH else 0f
-        if (!pressed) drawRoundRect(lip, topLeft = Offset(0f, lipH), size = size, cornerRadius = r)
-        if (highlight != null) {
-            drawRoundRect(highlight, topLeft = Offset(0f, dy), size = size, cornerRadius = r)
-            drawRoundRect(fill, topLeft = Offset(0f, dy + 1.dp.toPx()), size = Size(size.width, size.height - 1.dp.toPx()), cornerRadius = r)
-        } else {
-            drawRoundRect(fill, topLeft = Offset(0f, dy), size = size, cornerRadius = r)
-        }
-    }
+/** Icon-only key, the most common case. */
+@Composable
+internal fun IconKey(
+    icon: Icon,
+    description: String,
+    onPress: () -> Unit,
+    modifier: Modifier,
+    repeat: Boolean = false,
+    enabled: Boolean = true,
+    iconSize: Dp = 26.dp,
+    tone: Tone = Tone.Shape,
+) = PhysicalKey(description, onPress, modifier, repeat, enabled, tone) { Ico(icon, size = iconSize) }
 
 /**
  * Remote-key input: fires on touch-down, which feels quicker than on release, and with [repeat]

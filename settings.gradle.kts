@@ -14,7 +14,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ChromecastApp"
+rootProject.name = "CouchPotato"
 include(":protocol")
 include(":tv")
 include(":phone")

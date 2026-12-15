@@ -1,4 +1,4 @@
-# Chromecast TV Remote and Browser
+# CouchPotato
 
 An Android phone app that controls a Chromecast with Google TV, plus a small
 Android TV app that gives the TV a browser the phone can drive like a

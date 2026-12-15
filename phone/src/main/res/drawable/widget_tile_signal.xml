@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33121211">
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33000000">
     <item>
         <shape>
             <solid android:color="@color/widget_signal" />

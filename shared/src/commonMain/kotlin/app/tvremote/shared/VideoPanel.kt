@@ -2,7 +2,6 @@ package app.tvremote.shared
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -37,9 +35,9 @@ import app.tvremote.protocol.VideoAction
 import app.tvremote.protocol.VideoState
 import app.tvremote.protocol.endsAtMillis
 import app.tvremote.protocol.formatClock
-import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /** How much one press of a volume key changes the video's own volume (0 to 1). */
 private const val VOLUME_STEP = 0.05f
@@ -62,10 +60,17 @@ internal fun siteOf(url: String): String =
  * The Video tab: remote control for the video playing on the TV. Nothing is drawn on the TV.
  * What is playing sits at the top and is only read; the controls fill the lower part of the screen in
  * thumb reach: a small pointer pad for the player's own buttons, the scrubber, the transport keys, then
- * sound and speed, and the screen mode last.
+ * sound and speed, then Quick note and the screen mode last.
  */
 @Composable
-internal fun VideoPanel(video: VideoState, page: BrowserState, send: (Command) -> Unit, pointerSpeed: () -> Float) {
+internal fun VideoPanel(
+    video: VideoState,
+    page: BrowserState,
+    send: (Command) -> Unit,
+    pointerSpeed: () -> Float,
+    onNote: () -> Unit,
+    noteSaved: Boolean,
+) {
     val known = video.position >= 0f
     // The video's own sound in the page: it works with any TV, up to the TV's current level.
     val volumeKey: (Int) -> Unit = { code ->
@@ -112,7 +117,7 @@ internal fun VideoPanel(video: VideoState, page: BrowserState, send: (Command) -
         val screen = maxHeight
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = screen)
-                .padding(horizontal = 20.dp).padding(top = 18.dp, bottom = 20.dp),
+                .padding(horizontal = 24.dp).padding(top = 18.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             NowPlaying(video, title = page.title.ifBlank { host.ifBlank { "Video" } }, host = host)
@@ -141,7 +146,7 @@ internal fun VideoPanel(video: VideoState, page: BrowserState, send: (Command) -
                             Modifier.background(Tok.Fault, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
                         )
                         Spacer(Modifier.width(10.dp))
-                        Txt(formatClock(video.position), Type.Mono.copy(fontSize = 14.sp))
+                        Txt(formatClock(video.position), Type.Body.copy(color = Tok.Bone))
                     }
                     else -> Txt("This player doesn't share its position, so only play and pause can be sent.", Type.Small)
                 }
@@ -173,14 +178,23 @@ internal fun VideoPanel(video: VideoState, page: BrowserState, send: (Command) -
                 }
 
                 Spacer(Modifier.height(24.dp))
-                // One button for the screen mode: full screen when the video is in the page, back out when it's full.
-                PillButton(
-                    if (video.fullscreen) "Exit full screen" else "Full screen",
-                    { send(Command.Video(if (video.fullscreen) VideoAction.EXIT_FULLSCREEN else VideoAction.FULLSCREEN)) },
-                    Modifier.fillMaxWidth(),
-                    icon = if (video.fullscreen) Icon.X else Icon.Maximize,
-                    height = 52.dp,
-                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PillButton(
+                        when {
+                            noteSaved -> "Saved to Notes"
+                            known && !video.isLive -> "Note at ${formatClock(video.position)}"
+                            else -> "Quick note"
+                        },
+                        onNote,
+                        Modifier.weight(1f),
+                    )
+                    // One button for the screen mode: full screen when the video is in the page, back out when it's full.
+                    PillButton(
+                        if (video.fullscreen) "Exit full screen" else "Full screen",
+                        { send(Command.Video(if (video.fullscreen) VideoAction.EXIT_FULLSCREEN else VideoAction.FULLSCREEN)) },
+                        Modifier.weight(1f),
+                    )
+                }
             }
         }
     }
@@ -190,26 +204,22 @@ internal fun VideoPanel(video: VideoState, page: BrowserState, send: (Command) -
 @Composable
 private fun NowPlaying(video: VideoState, title: String, host: String) {
     Column(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).background(if (video.playing) Tok.Signal else Tok.Dim, CircleShape))
-            Spacer(Modifier.width(8.dp))
-            Txt(
-                listOfNotNull(
-                    if (video.fullscreen) "FULL SCREEN" else "IN THE PAGE",
-                    when {
-                        video.position < 0f -> null
-                        video.playing -> "PLAYING"
-                        else -> "PAUSED"
-                    },
-                ).joinToString(" · "),
-                Type.Small.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp),
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        Txt(title, Type.Title.copy(lineHeight = 27.sp), maxLines = 2)
+        Txt(
+            listOfNotNull(
+                if (video.fullscreen) "Full screen" else "In the page",
+                when {
+                    video.position < 0f -> null
+                    video.playing -> "playing"
+                    else -> "paused"
+                },
+            ).joinToString(", "),
+            Type.Small,
+        )
+        Spacer(Modifier.height(8.dp))
+        Txt(title, Type.Headline, maxLines = 2)
         if (host.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
-            Txt(host, Type.Mono.copy(fontSize = 13.sp, color = Tok.Dim), maxLines = 1)
+            Txt(host, Type.Small, maxLines = 1)
         }
     }
 }
@@ -230,35 +240,29 @@ private fun Scrubber(shown: Float, video: VideoState, rate: Float, dragging: Boo
     )
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // While dragging, the time to jump to stands out: it is what will happen on release.
-        Txt(formatClock(shown), Type.Mono.copy(fontSize = 13.sp, color = if (dragging) Tok.Signal else Tok.Bone))
+        Txt(formatClock(shown), Type.Small.copy(color = Tok.Bone, fontWeight = if (dragging) FontWeight.Bold else FontWeight.Normal))
         Spacer(Modifier.weight(1f))
         if (endsAt != null) Txt("Ends $endsAt", Type.Small)
         Spacer(Modifier.weight(1f))
-        Txt(formatClock(video.duration), Type.Mono.copy(fontSize = 13.sp, color = Tok.Dim))
+        Txt(formatClock(video.duration), Type.Small)
     }
 }
 
-/** Back 10 s, play or pause (the one yellow key, largest and in the middle), forward 10 s. */
+/** Back 10 s, play or pause (the main key, largest and in the middle), forward 10 s. */
 @Composable
 private fun Transport(video: VideoState, enabled: Boolean, send: (Command) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        PhysicalKey("Back 10 seconds", { send(Command.Video(VideoAction.SKIP, -10f)) }, Modifier.weight(1f).height(64.dp), enabled = enabled) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Ico(Icon.Rewind, size = 24.dp)
-                Txt("10", Type.Mono.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium))
-            }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        PhysicalKey("Back 10 seconds", { send(Command.Video(VideoAction.SKIP, -10f)) }, Modifier.size(72.dp), enabled = enabled) {
+            Txt("−10", Type.Subtitle.copy(color = LocalContent.current))
         }
         PhysicalKey(
             if (video.playing) "Pause" else "Play",
             { send(Command.Video(VideoAction.TOGGLE)) },
-            Modifier.weight(1.4f).height(76.dp),
-            primary = true,
-        ) { Ico(if (video.playing) Icon.Pause else Icon.Play, tint = Tok.OnSignal, size = 32.dp) }
-        PhysicalKey("Forward 10 seconds", { send(Command.Video(VideoAction.SKIP, 10f)) }, Modifier.weight(1f).height(64.dp), enabled = enabled) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Txt("10", Type.Mono.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium))
-                Ico(Icon.FastForward, size = 24.dp)
-            }
+            Modifier.size(84.dp),
+            tone = Tone.Primary,
+        ) { Ico(if (video.playing) Icon.Pause else Icon.Play, size = 32.dp) }
+        PhysicalKey("Forward 10 seconds", { send(Command.Video(VideoAction.SKIP, 10f)) }, Modifier.size(72.dp), enabled = enabled) {
+            Txt("+10", Type.Subtitle.copy(color = LocalContent.current))
         }
     }
 }
@@ -268,8 +272,8 @@ private fun Transport(video: VideoState, enabled: Boolean, send: (Command) -> Un
 private fun PanelSection(title: String, trailing: String? = null, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 22.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Txt(title.uppercase(), Type.Small.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp), Modifier.weight(1f))
-            if (trailing != null) Txt(trailing, Type.Mono.copy(fontSize = 13.sp))
+            Txt(title, Type.Strong, Modifier.weight(1f))
+            if (trailing != null) Txt(trailing, Type.Small)
         }
         content()
     }

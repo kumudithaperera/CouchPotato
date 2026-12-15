@@ -56,7 +56,8 @@ Full license texts are in `phone/src/main/assets/licenses/` and
 
 | Asset | License | Copyright holder |
 |---|---|---|
-| Schibsted Grotesk (font) | SIL OFL 1.1 | The Schibsted-Grotesk Project Authors |
+| Inter (font, phone apps) | SIL OFL 1.1 | The Inter Project Authors |
+| Schibsted Grotesk (font, TV app) | SIL OFL 1.1 | The Schibsted-Grotesk Project Authors |
 | DM Mono (font) | SIL OFL 1.1 | The DM Mono Project Authors |
 | Lucide icons (converted to Android vector drawables, `ic_*.xml`; the four chevrons and the iOS app's other icons also drawn in code in `shared/.../DPad.kt` and `Icons.kt`) | ISC | Lucide Contributors; portions Cole Bemis (Feather, MIT) |
 

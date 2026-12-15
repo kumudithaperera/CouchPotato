@@ -1,8 +1,10 @@
 package app.tvremote.shared
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +18,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,6 +35,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -40,27 +45,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tvremote.atv.KeyValueStore
@@ -75,6 +73,7 @@ import app.tvremote.protocol.NavAction
 import app.tvremote.protocol.TabAction
 import app.tvremote.protocol.ZoomAction
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val PIN_KEYS = listOf(
     listOf("1", "2", "3"),
@@ -89,7 +88,7 @@ internal const val BROWSER_APP_LINK = "tvbrowser://home"
 private const val SPEED_KEY = "browser_pointer_speed"
 
 /**
- * The Browser tab: drives the pointer in the TV Browser app. Connects while it is showing and
+ * The Browser tab: drives the pointer in the CouchPotato TV app. Connects while it is showing and
  * closes the link when it goes away.
  *
  * [remoteConnected]: the remote link is up, so the phone can start the browser on the TV ([onOpenOnTv]).
@@ -100,6 +99,7 @@ internal fun BrowserScreen(
     host: String,
     link: BrowserLink,
     prefs: KeyValueStore,
+    notes: NoteStore,
     remoteConnected: Boolean,
     onOpenOnTv: () -> Unit,
     onBack: () -> Unit,
@@ -128,50 +128,39 @@ internal fun BrowserScreen(
                     s.wrong -> "That code didn't match. The TV now shows a new code; type that one."
                     else -> null
                 },
-                // Shorter keys: this keypad shares the screen with the tab bar.
-                keyHeight = 54.dp,
+                // Smaller keys: this keypad shares the screen with the tab bar.
+                keySize = 54.dp,
             )
-            is LinkState.Ready -> Controls(link, prefs, tvName)
+            is LinkState.Ready -> Controls(link, prefs, notes, tvName, onBack)
             else -> {
-                val (status, lamp) = when (s) {
-                    LinkState.Connecting, LinkState.Idle -> "Connecting to $tvName…" to Lamp.Busy
-                    else -> "Not connected" to Lamp.Fault
-                }
-                Header("Browser on TV", status, lamp)
-                Column(Modifier.padding(20.dp)) {
+                val failed = s is LinkState.Failed || s is LinkState.Locked
+                Header("Browser on TV", if (failed) null else "Connecting to $tvName…", onBack = onBack)
+                Column(Modifier.padding(horizontal = 28.dp).padding(top = 16.dp)) {
                     when (s) {
-                        is LinkState.Locked -> ProblemCard("Too many wrong codes", "The TV is locked for about ${s.seconds} seconds.") {
+                        is LinkState.Locked -> Problem("Too many wrong codes", "The TV is locked for about ${s.seconds} seconds.") {
                             PillButton("Try again", { link.connect(host) }, Modifier.weight(1f), primary = true)
                         }
                         is LinkState.Failed -> {
-                            ProblemCard("Can't reach the TV browser", s.message) {
-                                PillButton("Try again", { link.connect(host) }, Modifier.weight(1f), icon = Icon.Refresh)
-                            }
-                            Spacer(Modifier.height(16.dp))
+                            Problem("Not connected", s.message)
+                            Spacer(Modifier.height(12.dp))
                             PillButton(
-                                if (launching) "Starting the browser…" else "Open the browser on the TV",
+                                "Open the browser on the TV",
                                 onOpenOnTv,
                                 Modifier.fillMaxWidth(),
                                 primary = true,
-                                enabled = remoteConnected && !launching,
-                                icon = Icon.Tv,
+                                enabled = remoteConnected,
+                                busy = launching,
                             )
-                            if (launching) {
-                                Spacer(Modifier.height(10.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Spinner(size = 14.dp)
-                                    Spacer(Modifier.width(8.dp))
-                                    Txt("Waiting for the TV browser to answer…", Type.Small)
-                                }
-                            }
                             if (!remoteConnected) {
                                 Spacer(Modifier.height(8.dp))
                                 Txt(
                                     "The remote isn't connected to the TV, so the phone can't start the browser there. " +
-                                        "Open TV Browser on the TV yourself, or connect on the Remote tab.",
-                                    Type.Small,
+                                        "Open CouchPotato TV on the TV yourself, or connect on the Remote tab.",
+                                    Type.Small.copy(textAlign = TextAlign.Center),
                                 )
                             }
+                            Spacer(Modifier.height(10.dp))
+                            PillButton("Try again", { link.connect(host) }, Modifier.fillMaxWidth())
                         }
                         else -> Unit
                     }
@@ -182,7 +171,7 @@ internal fun BrowserScreen(
 }
 
 @Composable
-private fun Controls(link: BrowserLink, prefs: KeyValueStore, tvName: String) {
+private fun Controls(link: BrowserLink, prefs: KeyValueStore, notes: NoteStore, tvName: String, onBack: () -> Unit) {
     val page by link.browser.collectAsState()
     val video by link.video.collectAsState()
     val fullscreen = video?.fullscreen == true
@@ -195,6 +184,15 @@ private fun Controls(link: BrowserLink, prefs: KeyValueStore, tvName: String) {
     var menuOpen by remember { mutableStateOf(false) }
     var speedOpen by remember { mutableStateOf(false) }
     var keyboard by remember { mutableStateOf(false) }
+    // Quick note is offered on the Video page; the page stays put while the note sheet is up.
+    var noteOpen by remember { mutableStateOf(false) }
+    var noteSaved by remember { mutableStateOf(false) }
+    LaunchedEffect(noteSaved) {
+        if (noteSaved) {
+            delay(2_000)
+            noteSaved = false
+        }
+    }
     val send: (Command) -> Unit = link::send
     val focusManager = LocalFocusManager.current
     val softKeyboard = LocalSoftwareKeyboardController.current
@@ -205,19 +203,14 @@ private fun Controls(link: BrowserLink, prefs: KeyValueStore, tvName: String) {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            Header("Browser on TV", if (fullscreen) "Playing full screen on $tvName" else "Cursor active on $tvName", Lamp.Ok) {
+            Header("Browser on TV", if (fullscreen) "Playing full screen on $tvName" else null, onBack = onBack) {
                 // Open tabs at a glance; tapping goes to the next one.
                 Box(
-                    Modifier.size(48.dp).clip(RoundedCornerShape(Radius.Medium))
+                    Modifier.size(48.dp).clip(CircleShape)
                         .semantics { contentDescription = "Next tab (${page.tabIndex + 1} of ${page.tabCount})" }
                         .clickable(role = Role.Button) { send(Command.Tab(TabAction.NEXT)) },
                     contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        Modifier.heightIn(min = 32.dp).widthIn(min = 32.dp).border(1.5.dp, Tok.Bone, RoundedCornerShape(9.dp)).padding(horizontal = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Txt("${page.tabCount}", Type.Mono.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium)) }
-                }
+                ) { Txt("${page.tabCount}", Type.Subtitle) }
                 HeaderButton(Icon.More, "More options") { menuOpen = true }
             }
             val current = video
@@ -226,14 +219,14 @@ private fun Controls(link: BrowserLink, prefs: KeyValueStore, tvName: String) {
                     options = listOf("Trackpad", if (current.playing) "Video · playing" else "Video"),
                     selected = pager.currentPage,
                     onSelect = { scope.launch { pager.animateScrollToPage(it) } },
-                    icons = listOf(Icon.MousePointer, Icon.Clapperboard),
-                    modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp),
+                    modifier = Modifier.padding(horizontal = 24.dp).padding(top = 4.dp),
+                    height = 40.dp,
                 )
             }
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.Top, key = { it }) { index ->
                 val v = video
                 if (index == VIDEO_PAGE && v != null) {
-                    VideoPanel(v, page, send, pointerSpeed = { speed })
+                    VideoPanel(v, page, send, pointerSpeed = { speed }, onNote = { noteOpen = true }, noteSaved = noteSaved)
                 } else {
                     TrackpadPage(
                         send, page, speed = { speed }, keyboard = keyboard,
@@ -250,22 +243,33 @@ private fun Controls(link: BrowserLink, prefs: KeyValueStore, tvName: String) {
             }
         }
 
+        if (noteOpen) {
+            QuickNoteSheet(
+                page = page,
+                video = video,
+                onSave = { d ->
+                    notes.add(d.show, d.episode, d.text, page.url, d.position)
+                    noteOpen = false
+                    noteSaved = true
+                },
+                onDismiss = { noteOpen = false },
+            )
+        }
         if (menuOpen) {
             Menu(
                 onDismiss = { menuOpen = false },
-                dangerLast = false,
                 items = listOfNotNull(
-                    "Forward" to { send(Command.Nav(NavAction.FORWARD)) },
-                    "Start page" to { send(Command.Nav(NavAction.HOME)) },
-                    "New tab" to { send(Command.Tab(TabAction.NEW)) },
-                    "Next tab (${page.tabIndex + 1} of ${page.tabCount})" to { send(Command.Tab(TabAction.NEXT)) },
-                    "Close this tab" to { send(Command.Tab(TabAction.CLOSE)) },
-                    (if (page.split) "One page at a time" else "Split screen (two tabs)") to { send(Command.Tab(TabAction.SPLIT)) },
-                    "Zoom in (now ${page.zoom}%)" to { send(Command.Zoom(ZoomAction.IN)) },
-                    "Zoom out" to { send(Command.Zoom(ZoomAction.OUT)) },
-                    if (page.zoom != 100) "Reset zoom to 100%" to { send(Command.Zoom(ZoomAction.RESET)) } else null,
-                    (if (page.desktop) "Use mobile sites" else "Use desktop sites") to { send(Command.Desktop(!page.desktop)) },
-                    "Pointer speed" to { speedOpen = true },
+                    MenuItem("Forward") { send(Command.Nav(NavAction.FORWARD)) },
+                    MenuItem("Start page") { send(Command.Nav(NavAction.HOME)) },
+                    MenuItem("New tab") { send(Command.Tab(TabAction.NEW)) },
+                    MenuItem("Next tab (${page.tabIndex + 1} of ${page.tabCount})") { send(Command.Tab(TabAction.NEXT)) },
+                    MenuItem("Close this tab") { send(Command.Tab(TabAction.CLOSE)) },
+                    MenuItem(if (page.split) "One page at a time" else "Split screen (two tabs)") { send(Command.Tab(TabAction.SPLIT)) },
+                    MenuItem("Zoom in (now ${page.zoom}%)", keepOpen = true) { send(Command.Zoom(ZoomAction.IN)) },
+                    MenuItem("Zoom out", keepOpen = true) { send(Command.Zoom(ZoomAction.OUT)) },
+                    if (page.zoom != 100) MenuItem("Reset zoom to 100%") { send(Command.Zoom(ZoomAction.RESET)) } else null,
+                    MenuItem(if (page.desktop) "Use mobile sites" else "Use desktop sites") { send(Command.Desktop(!page.desktop)) },
+                    MenuItem("Pointer speed", chevron = true) { speedOpen = true },
                 ),
             )
         }
@@ -274,24 +278,20 @@ private fun Controls(link: BrowserLink, prefs: KeyValueStore, tvName: String) {
                 speedOpen = false
                 prefs.set(SPEED_KEY, speed.toString())
             }
-            Overlay(::done, Alignment.Center) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.Large)).background(Tok.Panel).padding(20.dp)) {
-                    Txt("Pointer speed", Type.Title)
-                    Spacer(Modifier.height(12.dp))
-                    Slider(
-                        speed, 0.5f..2f, onChange = { speed = it },
-                        description = "Pointer speed",
-                        valueText = { "${(it * 100).toInt()} percent" },
-                    )
-                    Row {
-                        Txt("Slower", Type.Small, Modifier.weight(1f))
-                        Txt("Faster", Type.Small)
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        PillButton("Done", ::done, primary = true)
-                    }
+            Sheet(::done) {
+                Txt("Pointer speed", Type.Headline)
+                Spacer(Modifier.height(12.dp))
+                Slider(
+                    speed, 0.5f..2f, onChange = { speed = it },
+                    description = "Pointer speed",
+                    valueText = { "${(it * 100).toInt()} percent" },
+                )
+                Row {
+                    Txt("Slower", Type.Small, Modifier.weight(1f))
+                    Txt("Faster", Type.Small)
                 }
+                Spacer(Modifier.height(16.dp))
+                PillButton("Done", ::done, Modifier.fillMaxWidth(), primary = true)
             }
         }
     }
@@ -315,31 +315,30 @@ private fun TrackpadPage(
         if (page.blocked.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.Large)).background(Tok.Panel)
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(Radius.Key)).background(Tok.Panel)
                     .clickable(role = Role.Button, onClickLabel = "Allow once") { send(Command.Nav(NavAction.ALLOW_BLOCKED)) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Ico(Icon.ShieldCheck, tint = Tok.Ok, size = 18.dp)
-                Spacer(Modifier.width(8.dp))
-                Txt("Blocked ${page.blocked}", Type.Body.copy(color = Tok.Bone, fontSize = 14.sp), Modifier.weight(1f), maxLines = 1)
-                Txt("Allow once", Type.Label.copy(color = Tok.Signal, fontSize = 14.sp))
+                Txt("Blocked ${page.blocked}", Type.Small, Modifier.weight(1f), maxLines = 1)
+                Spacer(Modifier.width(12.dp))
+                Txt("Allow once", Type.Strong)
             }
         }
         Spacer(Modifier.height(12.dp))
         // Touching the pad or the strip puts the iPhone keyboard away; the touch still drives the TV.
         val touched by rememberUpdatedState(onPadTouched)
+        // One surface: the pad, with its own scroll strip down the side so scrolling doesn't need two fingers.
         Row(
-            Modifier.fillMaxWidth().weight(1f).heightIn(min = 160.dp).pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    touched()
-                }
-            },
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.fillMaxWidth().weight(1f).heightIn(min = 160.dp).clip(RoundedCornerShape(Radius.Large)).background(Tok.Panel)
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        touched()
+                    }
+                },
         ) {
-            Trackpad(send, speed = speed, modifier = Modifier.weight(1f).fillMaxHeight())
-            // Its own scroll area, so scrolling doesn't need two fingers on the trackpad.
+            Trackpad(send, speed = speed, modifier = Modifier.weight(1f).fillMaxHeight(), fill = Color.Transparent)
             ScrollStrip(send, speed = speed, modifier = Modifier.width(56.dp).fillMaxHeight())
         }
         Spacer(Modifier.height(12.dp))
@@ -348,20 +347,22 @@ private fun TrackpadPage(
             Spacer(Modifier.height(10.dp))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PhysicalKey("Previous page", { send(Command.Nav(NavAction.BACK)) }, Modifier.weight(1f).height(60.dp)) { Ico(Icon.ArrowLeft) }
-            PhysicalKey(
+            val size = Modifier.size(56.dp)
+            IconKey(Icon.ArrowLeft, "Previous page", { send(Command.Nav(NavAction.BACK)) }, size, tone = Tone.Soft, iconSize = 22.dp)
+            IconKey(
+                if (page.loading) Icon.X else Icon.Refresh,
                 if (page.loading) "Stop loading" else "Reload",
                 { send(Command.Nav(if (page.loading) NavAction.STOP else NavAction.RELOAD)) },
-                Modifier.weight(1f).height(60.dp),
-            ) { Ico(if (page.loading) Icon.X else Icon.Refresh) }
-            PhysicalKey("Reader mode", { send(Command.Nav(NavAction.READER)) }, Modifier.weight(1f).height(60.dp)) { Ico(Icon.BookOpen) }
-            PhysicalKey(if (keyboard) "Hide keyboard" else "Keyboard", onKeyboard, Modifier.weight(1f).height(60.dp)) { Ico(Icon.Keyboard) }
+                size, tone = Tone.Soft, iconSize = 22.dp,
+            )
+            IconKey(Icon.BookOpen, "Reader mode", { send(Command.Nav(NavAction.READER)) }, size, tone = Tone.Soft, iconSize = 22.dp)
+            IconKey(Icon.Keyboard, if (keyboard) "Hide keyboard" else "Keyboard", onKeyboard, size, tone = Tone.Soft, iconSize = 22.dp)
             // Click shares the key row, so the trackpad gets the height a separate row would take.
-            PhysicalKey("Click", { send(Command.Click) }, Modifier.weight(1.9f).height(60.dp), primary = true) {
-                Txt("Click", Type.Label.copy(color = Tok.OnSignal, fontWeight = FontWeight.Bold))
+            PhysicalKey("Click", { send(Command.Click) }, Modifier.weight(1f).height(56.dp), tone = Tone.Primary) {
+                Txt("Click", Type.Label.copy(color = LocalContent.current))
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -382,7 +383,7 @@ private fun AddressBar(page: BrowserState, onGo: (String) -> Unit) {
     }
 
     Row(
-        Modifier.fillMaxWidth().height(52.dp).fieldBox(editing, radius = 26.dp).padding(start = 16.dp, end = 4.dp),
+        Modifier.fillMaxWidth().height(52.dp).fieldBox(editing).padding(start = 18.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Ico(if (page.url.startsWith("http://")) Icon.Globe else Icon.Lock, tint = Tok.Dim, size = 18.dp)
@@ -390,8 +391,8 @@ private fun AddressBar(page: BrowserState, onGo: (String) -> Unit) {
         BasicTextField(
             state = field,
             lineLimits = TextFieldLineLimits.SingleLine,
-            textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp, color = Tok.Bone),
-            cursorBrush = SolidColor(Tok.Signal),
+            textStyle = TextStyle(fontFamily = Inter, fontSize = 15.sp, color = Tok.Bone),
+            cursorBrush = SolidColor(Tok.Primary),
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Uri,
                 imeAction = ImeAction.Go,
@@ -441,7 +442,7 @@ private fun LiveKeyboard(send: (Command) -> Unit) {
         field.clearText()
     }
     Row(
-        Modifier.fillMaxWidth().height(52.dp).fieldBox(focused, radius = 26.dp).padding(start = 16.dp, end = 4.dp),
+        Modifier.fillMaxWidth().height(52.dp).fieldBox(focused).padding(start = 20.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -449,8 +450,8 @@ private fun LiveKeyboard(send: (Command) -> Unit) {
             BasicTextField(
                 state = field,
                 lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = TextStyle(fontSize = 16.sp, color = Tok.Bone),
-                cursorBrush = SolidColor(Tok.Signal),
+                textStyle = TextStyle(fontFamily = Inter, fontSize = 16.sp, color = Tok.Bone),
+                cursorBrush = SolidColor(Tok.Primary),
                 keyboardOptions = KeyboardOptions(
                     imeAction = ImeAction.Send,
                     autoCorrectEnabled = false,

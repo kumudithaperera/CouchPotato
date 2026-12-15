@@ -1,4 +1,4 @@
-# Chromecast App: Project Notes
+# CouchPotato: Project Notes
 
 Status: phone remote built (untested on a TV). TV browser + phone trackpad prototype installed and tested on the Chromecast itself (11/10): Android 14, Widevine L1, 25 of 25 live checks pass. The phone app has not been tried against the real TV yet. Home-screen widget and new browser features (TV player, ad lists, zoom, split view, site helpers) built 11/12, not yet run on a device.
 
@@ -334,6 +334,21 @@ Implements the "(revamp)" frames on the Doop canvas (placed above each original)
 - **Corners.** Keys, chips and buttons went from fully round to about a third of their short side; panels are 12 to 18 dp. Circles stay for lamps, the switch, the slider thumb and number badges. Mocks: Doop canvas page "Light theme + AC display light".
 - **Checked.** 69 jvm and 63 macOS `lan` tests, 95 `atv`, 107 `protocol`, 18 phone unit tests pass; `ProtocolTest.changedTvCertificateIsRefused` failed once earlier and passed on rerun (flaky, left alone). The golden frame matches msmart-ng's own output. Live on the real AC: the light flipped off and back on (`AcLiveCheck.flipsTheDisplayLightAndRestoresIt`, opt-in). Android (Samsung SCG22): installed and viewed in light and dark, display row toggled the real AC. iPhone 16: built, installed and launched, process stayed up; the screens were not looked at (no way to take a screenshot of the phone from here), so the iPhone light theme and Appearance picker are untested by eye.
 
+## Minimal redesign (12/13; iPhone and Android)
+
+- **Look.** The "minimal, Inter" designs on the Doop canvas: one direction circle with four dots and an OK ring, round keys, a volume pill, plain-word tabs, pills and hairline rows instead of panels. Inter replaces Schibsted Grotesk on both phones (the TV app keeps it). DM Mono stays for codes and keys. Replaces the calculator look and yellow key described above.
+- **Palette.** Black and off-white in dark, stone and near-black in light. Dark greys are lighter than the canvas's (keys `#2A2A2A`, fills `#1F1F1F`): `#0E0E0E` made the keys vanish into the black on the Samsung.
+- **Home.** Each set-up device has quick controls, so the home screen now keeps the AC and printer live while it shows.
+- **iPhone gaps.** No file picker, so no "Print a file" button (share into the app instead). No voice key, swipe pad or apps page. Gained rewind, play and fast-forward keys.
+- **iPhone notes (12/13).** A Notes tab and the Video page's Quick note button, as on Android. The model, grouping and editing rules moved to `protocol/.../WatchNotes.kt`, used by both phones; iPhone keeps them in its app settings (`shared/.../NoteStore.kt`), not synced with Android. Unit tests pass; screens not looked at.
+- **Not built from the canvas.** AC schedule, the print "sent" screen, greyscale, page range and fit options.
+- **Checked.** Both apps build; `protocol`, `atv`, `lan` and phone unit tests pass. Android home, remote and AC looked at on the SCG22 in light and dark. iPhone screens not looked at.
+
+## Renamed to Porch (12/14)
+
+- **Name.** The app is now Porch on both phones and Porch TV on the TV. Folder, GitHub repository (`kumudithaperera/Porch`) and Gradle root project renamed. Package IDs, bundle ID, the `TvRemote` Xcode target and the TV certificate name are unchanged, so installed copies update in place.
+- **Logo.** Doop canvas page "Porch logo": mark A (roof, OK circle, step) with two alternates. Not yet built into the app icons.
+
 ## Next steps
 
 - [x] Confirm phone platform (Android or iPhone). Android.
@@ -368,3 +383,9 @@ Implements the "(revamp)" frames on the Doop canvas (placed above each original)
 | 11/12 | Revamp the phone screens in Doop, then implement them | 11 revamp frames on the canvas; Remote, Type, Apps, Choose your TV, Browser and video sheet rebuilt to match; 32 unit tests and lint pass; installed on the SCG22, not seen running |
 | 11/23 | Stronger ad blocking: research and build | Own filter engine for EasyList/uBO syntax, element hiding, own scriptlets, levels and phone settings sheet; 112 unit tests, Ghostery cross-check and lint pass; network blocking and hiding checked on the SCG22, final scriptlet registration not yet |
 | 12/8 | iPhone controls the TV | `atv` common module, Swift TLS/Keychain/Bonjour, Choose TV, Pair and Remote screens; 37 JVM + 34 macOS tests; ten by-hand checks pass on the iPhone; found the TV keeps one client per certificate name |
+
+## Renamed to CouchPotato (12/15)
+
+- **Name.** The app is now CouchPotato on both phones and CouchPotato TV on the TV; the Gradle root project follows. Package IDs, bundle ID, the `TvRemote` Xcode target and the TV certificate name are unchanged, so installed copies update in place.
+- **Folder and repository.** Now `~/Projects/CouchPotato` and `kumudithaperera/CouchPotato`. Symlinks at the old `Porch` and `Chromecast App` paths point to the new folder; safe to delete once no open thread uses them.
+- **Logo.** The "Porch logo" marks on the Doop canvas were drawn for the old name and need redoing.

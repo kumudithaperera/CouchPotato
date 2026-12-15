@@ -36,8 +36,8 @@ class WidgetActionReceiver : BroadcastReceiver() {
                 }
                 when (outcome) {
                     TvController.Outcome.Sent -> Unit
-                    TvController.Outcome.NoTv -> toast(app, "Open TV Remote to choose a TV")
-                    TvController.Outcome.NeedsPairing -> toast(app, "Open TV Remote to pair with the TV again")
+                    TvController.Outcome.NoTv -> toast(app, "Open CouchPotato to choose a TV")
+                    TvController.Outcome.NeedsPairing -> toast(app, "Open CouchPotato to pair with the TV again")
                     TvController.Outcome.Unreachable -> toast(app, "Can't reach the TV. Is it on the same Wi-Fi?")
                 }
             } finally {

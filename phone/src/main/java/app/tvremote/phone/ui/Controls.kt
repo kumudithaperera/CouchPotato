@@ -1,14 +1,20 @@
 package app.tvremote.phone.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -20,37 +26,60 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import app.tvremote.phone.R
 import app.tvremote.phone.atv.Keys
 import kotlin.math.abs
 import kotlin.math.sign
 
 // Left and Right must not flip in right-to-left languages: they map to fixed TV keys.
 /**
- * The D-pad ring: a panel disc with arrow keys and a yellow OK, proportioned like the design's 276dp ring
- * (68dp arrows, 100dp OK, 10dp from the rim) at any [diameter].
+ * The D-pad: one circle with a dot for each direction and an unlabelled OK ring in the middle, proportioned like
+ * the design's 320dp circle at any [diameter]. [outline] draws it with no fill, for when there is no TV to drive.
  */
 @Composable
-fun DPad(onKey: (Int) -> Unit, enabled: Boolean, modifier: Modifier = Modifier, diameter: Dp = 276.dp) {
-    val arrowSize = diameter * (68f / 276f)
-    val okSize = diameter * (100f / 276f)
-    val rim = diameter * (10f / 276f)
-    val mid = (diameter - arrowSize) / 2
-    val far = diameter - arrowSize - rim
-    Box(modifier.size(diameter).alpha(if (enabled) 1f else 0.6f).background(Tok.Panel, RoundedCornerShape(Radius.Large))) {
-        val arrow = Modifier.size(arrowSize)
-        IconKey(R.drawable.ic_chevron_up, "Up", { onKey(Keys.DPAD_UP) }, arrow.offset(mid, rim), repeat = true, enabled = enabled, iconSize = 28.dp)
-        IconKey(R.drawable.ic_chevron_down, "Down", { onKey(Keys.DPAD_DOWN) }, arrow.offset(mid, far), repeat = true, enabled = enabled, iconSize = 28.dp)
-        IconKey(R.drawable.ic_chevron_left, "Left", { onKey(Keys.DPAD_LEFT) }, arrow.offset(rim, mid), repeat = true, enabled = enabled, iconSize = 28.dp)
-        IconKey(R.drawable.ic_chevron_right, "Right", { onKey(Keys.DPAD_RIGHT) }, arrow.offset(far, mid), repeat = true, enabled = enabled, iconSize = 28.dp)
-        val okAt = (diameter - okSize) / 2
-        PhysicalKey("OK", { onKey(Keys.DPAD_CENTER) }, Modifier.size(okSize).offset(okAt, okAt), enabled = enabled, primary = true) {
-            Text("OK", fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = if (enabled) Tok.OnSignal else Tok.Bone)
-        }
+fun DPad(onKey: (Int) -> Unit, enabled: Boolean, modifier: Modifier = Modifier, diameter: Dp = 320.dp, outline: Boolean = false) {
+    val unit = diameter / 320f
+    Box(
+        modifier.size(diameter).clip(CircleShape)
+            .background(if (outline) Color.Transparent else Tok.Shape)
+            .alpha(if (enabled || outline) 1f else 0.5f),
+    ) {
+        val dot = if (outline) Tok.Seam else Tok.ShapeDim
+        // Each arrow is a zone much larger than its dot: from the rim to the OK ring.
+        val across = unit * 148f
+        val deep = unit * 86f
+        ArrowZone("Up", enabled, dot, Modifier.align(Alignment.TopCenter).size(across, deep), Alignment.TopCenter, unit * 30f) { onKey(Keys.DPAD_UP) }
+        ArrowZone("Down", enabled, dot, Modifier.align(Alignment.BottomCenter).size(across, deep), Alignment.BottomCenter, unit * 30f) { onKey(Keys.DPAD_DOWN) }
+        ArrowZone("Left", enabled, dot, Modifier.align(AbsoluteAlignment.CenterLeft).size(deep, across), AbsoluteAlignment.CenterLeft, unit * 30f) { onKey(Keys.DPAD_LEFT) }
+        ArrowZone("Right", enabled, dot, Modifier.align(AbsoluteAlignment.CenterRight).size(deep, across), AbsoluteAlignment.CenterRight, unit * 30f) { onKey(Keys.DPAD_RIGHT) }
+
+        var pressed by remember { mutableStateOf(false) }
+        Box(
+            Modifier.align(Alignment.Center).size(unit * 148f).clip(CircleShape)
+                .background(if (pressed) lerp(Tok.Shape, Tok.OnShape, 0.18f) else Color.Transparent)
+                .border(1.5.dp, if (outline) Tok.Seam else Tok.ShapeSeam, CircleShape)
+                .remoteKeyInput("OK", enabled, repeat = false, onPress = { onKey(Keys.DPAD_CENTER) }) { pressed = it },
+        )
+    }
+}
+
+/** One side of the circle: a held key that shows itself by its dot growing. */
+@Composable
+private fun ArrowZone(
+    description: String,
+    enabled: Boolean,
+    dot: Color,
+    modifier: Modifier,
+    edge: Alignment,
+    inset: Dp,
+    onPress: () -> Unit,
+) {
+    var pressed by remember { mutableStateOf(false) }
+    Box(modifier.remoteKeyInput(description, enabled, repeat = true, onPress = onPress) { pressed = it }, contentAlignment = edge) {
+        // The dot's centre sits [inset] from the rim whether it is resting or pressed.
+        val size = if (pressed) 14.dp else 6.dp
+        Box(Modifier.padding(inset - size / 2).size(size).background(if (pressed) Tok.OnShape else dot, CircleShape))
     }
 }
 

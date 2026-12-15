@@ -11,7 +11,7 @@ import kotlinx.coroutines.withContext
 /**
  * Receives "Share" from other phone apps and opens the link on the TV.
  * The TV opens it in whichever app handles that link (a YouTube link opens
- * YouTube). Plain web pages open in the TV Browser app when it is installed.
+ * YouTube). Plain web pages open in the CouchPotato TV app when it is installed.
  */
 class ShareToTvActivity : ComponentActivity() {
 
@@ -28,7 +28,7 @@ class ShareToTvActivity : ComponentActivity() {
         val app = application as RemoteApp
         val context = applicationContext
         if (app.controller.state.value.tv == null) {
-            Toast.makeText(this, "Open TV Remote and pick your TV first", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Open CouchPotato and pick your TV first", Toast.LENGTH_LONG).show()
             finish()
             return
         }
@@ -37,7 +37,7 @@ class ShareToTvActivity : ComponentActivity() {
         app.controller.scope.launch {
             val ok = app.controller.launchWhenReady(link)
             withContext(Dispatchers.Main) {
-                val msg = if (ok) "Opened on TV" else "Couldn't reach the TV. Open TV Remote to check the connection."
+                val msg = if (ok) "Opened on TV" else "Couldn't reach the TV. Open CouchPotato to check the connection."
                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             }
         }

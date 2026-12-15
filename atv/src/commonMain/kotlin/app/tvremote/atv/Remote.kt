@@ -15,6 +15,9 @@ object Keys {
     const val VOLUME_UP = 24
     const val VOLUME_DOWN = 25
     const val POWER = 26
+    const val MEDIA_PLAY_PAUSE = 85
+    const val MEDIA_REWIND = 89
+    const val MEDIA_FAST_FORWARD = 90
     const val MUTE = 164 // KEYCODE_VOLUME_MUTE: mutes the speaker, not the mic
 }
 

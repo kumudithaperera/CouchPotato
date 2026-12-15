@@ -1,7 +1,6 @@
 package app.tvremote.shared
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -9,7 +8,6 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -19,8 +17,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -48,7 +46,8 @@ internal fun Trackpad(
     send: (Command) -> Unit,
     speed: () -> Float,
     modifier: Modifier,
-    hint: String = "One finger moves the cursor · Tap to click\nScroll with two fingers or the side strip",
+    hint: String = "Drag to move, tap to click\nTwo fingers to scroll",
+    fill: Color = Color.Unspecified,
 ) {
     val density = LocalDensity.current.density
     val haptics = LocalHapticFeedback.current
@@ -68,6 +67,7 @@ internal fun Trackpad(
     }
     TrailPad(
         hint = hint,
+        fill = fill,
         modifier = modifier.semantics {
             contentDescription = "Trackpad. Drag to move the pointer, tap to click, drag with two fingers to scroll."
         },
@@ -105,8 +105,6 @@ internal fun ScrollStrip(send: (Command) -> Unit, speed: () -> Float, modifier: 
 
     Box(
         modifier
-            .clip(RoundedCornerShape(Radius.Large))
-            .background(Tok.Panel)
             .semantics { contentDescription = "Scroll strip. Drag up or down to scroll the page. Tap the arrows to move a screenful." }
             .onSizeChanged { height = it.height.toFloat() }
             .pointerInput(Unit) {
@@ -146,7 +144,7 @@ internal fun ScrollStrip(send: (Command) -> Unit, speed: () -> Float, modifier: 
                 strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round,
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.dp.toPx(), 11.dp.toPx())),
             )
-            fingerY?.let { drawCircle(Tok.Signal, radius = 14.dp.toPx(), center = Offset(x, it)) }
+            fingerY?.let { drawCircle(Tok.Primary, radius = 14.dp.toPx(), center = Offset(x, it)) }
         }
         Box(Modifier.align(Alignment.TopCenter).padding(top = 16.dp)) { Ico(Icon.ChevronUp, tint = Tok.Dim, size = 24.dp) }
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp)) { Ico(Icon.ChevronDown, tint = Tok.Dim, size = 24.dp) }

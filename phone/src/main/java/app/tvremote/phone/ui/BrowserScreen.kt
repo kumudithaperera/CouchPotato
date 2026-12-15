@@ -3,45 +3,38 @@ package app.tvremote.phone.ui
 import android.view.KeyEvent
 import android.view.Window
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -67,50 +60,57 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.tvremote.phone.R
 import app.tvremote.phone.atv.Keys
-import app.tvremote.protocol.endsAtMillis
-import app.tvremote.protocol.formatClock
 import app.tvremote.phone.data.BrowserLink
 import app.tvremote.phone.data.LinkState
-import app.tvremote.protocol.PadAction
 import app.tvremote.phone.data.Prefs
-import app.tvremote.protocol.STRIP_PAGE_STEP_DP
-import app.tvremote.protocol.stripScroll
-import app.tvremote.protocol.Pt
-import app.tvremote.protocol.TrackpadTracker
 import app.tvremote.phone.data.Tv
 import app.tvremote.phone.data.WatchNotes
 import app.tvremote.protocol.BrowserState
 import app.tvremote.protocol.Command
 import app.tvremote.protocol.KeyName
 import app.tvremote.protocol.NavAction
+import app.tvremote.protocol.PadAction
+import app.tvremote.protocol.Pt
+import app.tvremote.protocol.STRIP_PAGE_STEP_DP
 import app.tvremote.protocol.TabAction
+import app.tvremote.protocol.TrackpadTracker
 import app.tvremote.protocol.VideoAction
 import app.tvremote.protocol.VideoState
 import app.tvremote.protocol.ZoomAction
+import app.tvremote.protocol.endsAtMillis
+import app.tvremote.protocol.formatClock
+import app.tvremote.protocol.stripScroll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -121,7 +121,7 @@ private val PIN_KEYS = listOf(
     listOf(" ", "0", " "),
 )
 
-/** "Browser trackpad": drives the pointer in the TV Browser app. */
+/** "Browser trackpad": drives the pointer in the CouchPotato TV app. */
 @Composable
 fun BrowserScreen(
     tv: Tv,
@@ -190,24 +190,21 @@ fun BrowserScreen(
                     s.wrong -> "That code didn't match. The TV now shows a new code; type that one."
                     else -> null
                 },
-                // Shorter keys: this keypad shares the screen with the tab bar.
-                keyHeight = 54.dp,
+                // Smaller keys: this keypad shares the screen with the tab bar.
+                keySize = 54.dp,
             )
-            is LinkState.Ready -> Controls(link, page, video, prefs, notes, tvName = tv.name)
+            is LinkState.Ready -> Controls(link, page, video, prefs, notes, tvName = tv.name, onBack = onBack)
             else -> {
-                val (status, lamp) = when (s) {
-                    LinkState.Connecting, LinkState.Idle -> "Connecting to ${tv.name}…" to Lamp.Busy
-                    else -> "Not connected" to Lamp.Fault
-                }
-                Header("Browser on TV", status, lamp) { HeaderButton(R.drawable.ic_x, "Close", onBack) }
-                Column(Modifier.padding(20.dp)) {
+                val failed = s is LinkState.Failed || s is LinkState.Locked
+                Header("Browser on TV", if (failed) null else "Connecting to ${tv.name}…", onBack = onBack)
+                Column(Modifier.padding(horizontal = 28.dp).padding(top = 16.dp)) {
                     when (s) {
-                        is LinkState.Locked -> FaultBanner("Too many wrong codes. The TV is locked for about ${s.seconds} seconds.") {
-                            PillButton("Try again", { link.connect(tv.host) }, primary = true, height = 48.dp)
+                        is LinkState.Locked -> Problem("Too many wrong codes", "The TV is locked for about ${s.seconds} seconds.") {
+                            PillButton("Try again", { link.connect(tv.host) }, Modifier.weight(1f), primary = true)
                         }
                         is LinkState.Failed -> {
-                            FaultBanner(s.message) {}
-                            Spacer(Modifier.height(16.dp))
+                            Problem("Not connected", s.message)
+                            Spacer(Modifier.height(12.dp))
                             PillButton(
                                 "Open the browser on the TV",
                                 { launched = true; onOpenBrowserOnTv() },
@@ -215,14 +212,14 @@ fun BrowserScreen(
                                 primary = true,
                                 enabled = tvKeysEnabled,
                                 busy = launched,
-                                icon = R.drawable.ic_tv,
                             )
                             if (!tvKeysEnabled) {
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "The remote isn't connected to the TV, so the phone can't start the browser there. Open TV Browser on the TV yourself, or connect on the Remote tab.",
+                                    "The remote isn't connected to the TV, so the phone can't start the browser there. Open CouchPotato TV on the TV yourself, or connect on the Remote tab.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Tok.Dim,
+                                    textAlign = TextAlign.Center,
                                 )
                             }
                             Spacer(Modifier.height(10.dp))
@@ -245,6 +242,7 @@ private fun Controls(
     prefs: Prefs,
     notes: WatchNotes,
     tvName: String,
+    onBack: () -> Unit,
 ) {
     // Two tabs, Trackpad and Video, side by side in a pager: tap a tab or swipe across. The Video tab
     // exists while the TV reports a video, and opens by itself when that video goes full screen.
@@ -265,53 +263,46 @@ private fun Controls(
     var noteOpen by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
 
-    Header("Browser on TV", if (fullscreen) "Playing full screen on $tvName" else "Cursor active on $tvName", Lamp.Ok) {
+    Header("Browser on TV", if (fullscreen) "Playing full screen on $tvName" else null, onBack = onBack) {
         // Open tabs at a glance; tapping goes to the next one.
         Box(
-            Modifier.size(48.dp).clip(RoundedCornerShape(Radius.Medium))
+            Modifier.size(48.dp).clip(CircleShape)
                 .clickable(role = Role.Button, onClickLabel = "Next tab (${page.tabIndex + 1} of ${page.tabCount})") { link.send(Command.Tab(TabAction.NEXT)) },
             contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                Modifier.heightIn(min = 32.dp).widthIn(min = 32.dp).border(1.5.dp, Tok.Bone, RoundedCornerShape(9.dp)).padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text("${page.tabCount}", fontFamily = Mono, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = Tok.Bone) }
-        }
-        Box {
-            HeaderButton(R.drawable.ic_ellipsis_vertical, "More options") { menuOpen = true }
-            PanelMenu(
-                expanded = menuOpen,
-                onDismiss = { menuOpen = false },
-                items = listOfNotNull(
-                    MenuItem("Forward") { link.send(Command.Nav(NavAction.FORWARD)) },
-                    MenuItem("Start page") { link.send(Command.Nav(NavAction.HOME)) },
-                    MenuItem("New tab") { link.send(Command.Tab(TabAction.NEW)) },
-                    MenuItem("Next tab (${page.tabIndex + 1} of ${page.tabCount})") { link.send(Command.Tab(TabAction.NEXT)) },
-                    MenuItem("Close this tab") { link.send(Command.Tab(TabAction.CLOSE)) },
-                    MenuItem(if (page.split) "One page at a time" else "Split screen (two tabs)") { link.send(Command.Tab(TabAction.SPLIT)) },
-                    MenuItem("Zoom in (now ${page.zoom}%)") { link.send(Command.Zoom(ZoomAction.IN)) },
-                    MenuItem("Zoom out") { link.send(Command.Zoom(ZoomAction.OUT)) },
-                    if (page.zoom != 100) MenuItem("Reset zoom to 100%") { link.send(Command.Zoom(ZoomAction.RESET)) } else null,
-                    if (ads != null) MenuItem("Ad blocking…") { adsOpen = true } else null,
-                    if (ads == null && page.url.isNotEmpty()) {
-                        MenuItem(if (page.adsAllowed) "Block ads on this site" else "Allow ads on this site") { link.send(Command.Nav(NavAction.ADS)) }
-                    } else null,
-                    if (ads == null) MenuItem(if (page.helpers) "Turn off site helpers" else "Turn on site helpers") { link.send(Command.Nav(NavAction.HELPERS)) } else null,
-                    if (ads == null) MenuItem("Stronger ad blocking on/off") { link.send(Command.Nav(NavAction.AD_LISTS)) } else null,
-                    MenuItem(if (page.desktop) "Use mobile sites" else "Use desktop sites") { link.send(Command.Desktop(!page.desktop)) },
-                    MenuItem("Pointer speed") { speedOpen = true },
-                ),
-            )
-        }
+        ) { Text("${page.tabCount}", style = MaterialTheme.typography.titleMedium, color = Tok.Bone) }
+        HeaderButton(R.drawable.ic_ellipsis_vertical, "More options") { menuOpen = true }
     }
+    PanelMenu(
+        expanded = menuOpen,
+        onDismiss = { menuOpen = false },
+        items = listOfNotNull(
+            MenuItem("Forward") { link.send(Command.Nav(NavAction.FORWARD)) },
+            MenuItem("Start page") { link.send(Command.Nav(NavAction.HOME)) },
+            MenuItem("New tab") { link.send(Command.Tab(TabAction.NEW)) },
+            MenuItem("Next tab (${page.tabIndex + 1} of ${page.tabCount})") { link.send(Command.Tab(TabAction.NEXT)) },
+            MenuItem("Close this tab") { link.send(Command.Tab(TabAction.CLOSE)) },
+            MenuItem(if (page.split) "One page at a time" else "Split screen (two tabs)") { link.send(Command.Tab(TabAction.SPLIT)) },
+            MenuItem("Zoom in (now ${page.zoom}%)", keepOpen = true) { link.send(Command.Zoom(ZoomAction.IN)) },
+            MenuItem("Zoom out", keepOpen = true) { link.send(Command.Zoom(ZoomAction.OUT)) },
+            if (page.zoom != 100) MenuItem("Reset zoom to 100%") { link.send(Command.Zoom(ZoomAction.RESET)) } else null,
+            if (ads != null) MenuItem("Ad blocking", chevron = true) { adsOpen = true } else null,
+            if (ads == null && page.url.isNotEmpty()) {
+                MenuItem(if (page.adsAllowed) "Block ads on this site" else "Allow ads on this site") { link.send(Command.Nav(NavAction.ADS)) }
+            } else null,
+            if (ads == null) MenuItem(if (page.helpers) "Turn off site helpers" else "Turn on site helpers") { link.send(Command.Nav(NavAction.HELPERS)) } else null,
+            if (ads == null) MenuItem("Stronger ad blocking on/off") { link.send(Command.Nav(NavAction.AD_LISTS)) } else null,
+            MenuItem(if (page.desktop) "Use mobile sites" else "Use desktop sites") { link.send(Command.Desktop(!page.desktop)) },
+            MenuItem("Pointer speed", chevron = true) { speedOpen = true },
+        ),
+    )
 
     if (hasVideo) {
         Segmented(
             options = listOf("Trackpad", if (video?.playing == true) "Video · playing" else "Video"),
             selected = pager.currentPage,
             onSelect = { scope.launch { pager.animateScrollToPage(it) } },
-            icons = listOf(R.drawable.ic_mouse_pointer_2, R.drawable.ic_clapperboard),
-            modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp),
+            modifier = Modifier.padding(horizontal = 24.dp).padding(top = 4.dp),
+            height = 40.dp,
         )
     }
     HorizontalPager(
@@ -360,7 +351,7 @@ private fun Controls(
                         value = speed,
                         onValueChange = { speed = it },
                         valueRange = 0.5f..2f,
-                        colors = SliderDefaults.colors(thumbColor = Tok.Signal, activeTrackColor = Tok.Signal, inactiveTrackColor = Tok.Key),
+                        colors = SliderDefaults.colors(thumbColor = Tok.Primary, activeTrackColor = Tok.Primary, inactiveTrackColor = Tok.Seam),
                     )
                     Row {
                         Text("Slower", style = MaterialTheme.typography.bodySmall, color = Tok.Dim, modifier = Modifier.weight(1f))
@@ -390,21 +381,20 @@ private fun TrackpadPage(
         if (page.blocked.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.Large)).background(Tok.Panel)
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(Radius.Key)).background(Tok.Panel)
                     .clickable(role = Role.Button) { link.send(Command.Nav(NavAction.ALLOW_BLOCKED)) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Ico(R.drawable.ic_shield_check, tint = Tok.Ok, size = 18.dp)
-                Spacer(Modifier.width(8.dp))
-                Text("Blocked ${page.blocked}", style = MaterialTheme.typography.bodyMedium, color = Tok.Bone, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text("Allow once", style = MaterialTheme.typography.titleSmall, color = Tok.Signal)
+                Text("Blocked ${page.blocked}", style = MaterialTheme.typography.bodyMedium, color = Tok.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(12.dp))
+                Text("Allow once", style = MaterialTheme.typography.titleSmall, color = Tok.Bone)
             }
         }
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth().weight(1f).heightIn(min = 160.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Trackpad(link, speed = speed, modifier = Modifier.weight(1f).fillMaxHeight())
-            // Its own scroll area, so scrolling doesn't need two fingers on the trackpad.
+        // One surface: the pad, with its own scroll strip down the side so scrolling doesn't need two fingers.
+        Row(Modifier.fillMaxWidth().weight(1f).heightIn(min = 160.dp).clip(RoundedCornerShape(Radius.Large)).background(Tok.Panel)) {
+            Trackpad(link, speed = speed, modifier = Modifier.weight(1f).fillMaxHeight(), fill = Color.Transparent)
             ScrollStrip(link, speed = speed, modifier = Modifier.width(56.dp).fillMaxHeight())
         }
         Spacer(Modifier.height(12.dp))
@@ -413,23 +403,23 @@ private fun TrackpadPage(
             Spacer(Modifier.height(10.dp))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            IconKey(R.drawable.ic_arrow_left, "Previous page", { link.send(Command.Nav(NavAction.BACK)) }, Modifier.weight(1f).height(60.dp))
+            val size = Modifier.size(56.dp)
+            IconKey(R.drawable.ic_arrow_left, "Previous page", { link.send(Command.Nav(NavAction.BACK)) }, size, tone = Tone.Soft, iconSize = 22.dp)
             IconKey(
                 if (page.loading) R.drawable.ic_x else R.drawable.ic_refresh_cw,
                 if (page.loading) "Stop loading" else "Reload",
                 { link.send(Command.Nav(if (page.loading) NavAction.STOP else NavAction.RELOAD)) },
-                Modifier.weight(1f).height(60.dp),
+                size, tone = Tone.Soft, iconSize = 22.dp,
             )
-            IconKey(R.drawable.ic_book_open, "Reader mode", { link.send(Command.Nav(NavAction.READER)) }, Modifier.weight(1f).height(60.dp))
-            IconKey(R.drawable.ic_keyboard, if (keyboard) "Hide keyboard" else "Keyboard", onKeyboard, Modifier.weight(1f).height(60.dp))
+            IconKey(R.drawable.ic_book_open, "Reader mode", { link.send(Command.Nav(NavAction.READER)) }, size, tone = Tone.Soft, iconSize = 22.dp)
+            IconKey(R.drawable.ic_keyboard, if (keyboard) "Hide keyboard" else "Keyboard", onKeyboard, size, tone = Tone.Soft, iconSize = 22.dp)
             // Click shares the key row, so the trackpad gets the height a separate row would take.
-            PhysicalKey("Click", { link.send(Command.Click) }, Modifier.weight(1.9f).height(60.dp), primary = true) {
-                Text("Click", fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Tok.OnSignal)
+            PhysicalKey("Click", { link.send(Command.Click) }, Modifier.weight(1f).height(56.dp), tone = Tone.Primary) {
+                Text("Click", style = MaterialTheme.typography.labelLarge, modifier = Modifier.clearAndSetSemantics {})
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
     }
-
 }
 
 /** How much one press of a volume key changes the video's own volume (0 to 1). */
@@ -545,7 +535,7 @@ private fun PlayerPanel(
         val screen = maxHeight
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = screen)
-                .padding(horizontal = 20.dp).padding(top = 18.dp, bottom = 20.dp),
+                .padding(horizontal = 24.dp).padding(top = 18.dp, bottom = 20.dp),
             // Information at the top, controls pushed down into thumb reach; scrolls on short screens.
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -582,7 +572,7 @@ private fun PlayerPanel(
                             modifier = Modifier.background(Tok.Fault, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
                         )
                         Spacer(Modifier.width(10.dp))
-                        Text(formatClock(video.position), fontFamily = Mono, fontSize = 14.sp, color = Tok.Bone)
+                        Text(formatClock(video.position), style = MaterialTheme.typography.bodyMedium, color = Tok.Bone)
                     }
                     else -> Text(
                         "This player doesn't share its position, so only play and pause can be sent.",
@@ -624,16 +614,12 @@ private fun PlayerPanel(
                         if (known && !video.isLive) "Note at ${formatClock(video.position)}" else "Quick note",
                         onNote,
                         Modifier.weight(1f),
-                        icon = R.drawable.ic_sticky_note,
-                        height = 52.dp,
                     )
                     // One button for the screen mode: full screen when the video is in the page, back out when it's full.
                     PillButton(
                         if (video.fullscreen) "Exit full screen" else "Full screen",
                         { link.send(Command.Video(if (video.fullscreen) VideoAction.EXIT_FULLSCREEN else VideoAction.FULLSCREEN)) },
                         Modifier.weight(1f),
-                        icon = if (video.fullscreen) R.drawable.ic_x else R.drawable.ic_maximize,
-                        height = 52.dp,
                     )
                 }
             }
@@ -645,33 +631,23 @@ private fun PlayerPanel(
 @Composable
 private fun NowPlaying(video: VideoState, title: String, host: String) {
     Column(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).background(if (video.playing) Tok.Signal else Tok.Dim, CircleShape))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                listOfNotNull(
-                    if (video.fullscreen) "FULL SCREEN" else "IN THE PAGE",
-                    when {
-                        video.position < 0f -> null
-                        video.playing -> "PLAYING"
-                        else -> "PAUSED"
-                    },
-                ).joinToString(" · "),
-                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.sp),
-                color = Tok.Dim,
-            )
-        }
-        Spacer(Modifier.height(10.dp))
         Text(
-            title,
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 27.sp),
-            color = Tok.Bone,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+            listOfNotNull(
+                if (video.fullscreen) "Full screen" else "In the page",
+                when {
+                    video.position < 0f -> null
+                    video.playing -> "playing"
+                    else -> "paused"
+                },
+            ).joinToString(", "),
+            style = MaterialTheme.typography.bodySmall,
+            color = Tok.Dim,
         )
+        Spacer(Modifier.height(8.dp))
+        Text(title, style = MaterialTheme.typography.headlineSmall, color = Tok.Bone, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (host.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
-            Text(host, fontFamily = Mono, fontSize = 13.sp, color = Tok.Dim, maxLines = 1)
+            Text(host, style = MaterialTheme.typography.bodySmall, color = Tok.Dim, maxLines = 1)
         }
     }
 }
@@ -688,11 +664,11 @@ private fun Scrubber(
     onRelease: () -> Unit,
 ) {
     val colors = SliderDefaults.colors(
-        thumbColor = Tok.Signal,
-        activeTrackColor = Tok.Signal,
-        inactiveTrackColor = Tok.Key,
-        activeTickColor = Tok.Signal,
-        inactiveTickColor = Tok.Key,
+        thumbColor = Tok.Primary,
+        activeTrackColor = Tok.Primary,
+        inactiveTrackColor = Tok.Seam,
+        activeTickColor = Tok.Primary,
+        inactiveTickColor = Tok.Seam,
     )
     val context = LocalContext.current
     val endsAt = endsAtMillis(System.currentTimeMillis(), shown, video.duration, rate)
@@ -704,7 +680,7 @@ private fun Scrubber(
         valueRange = 0f..video.duration,
         colors = colors,
         // The design's round knob on a flat track, a little larger while held so the finger doesn't hide it.
-        thumb = { Box(Modifier.size(if (dragging) 28.dp else 22.dp).background(Tok.Signal, CircleShape)) },
+        thumb = { Box(Modifier.size(if (dragging) 28.dp else 22.dp).background(Tok.Primary, CircleShape)) },
         track = { state ->
             SliderDefaults.Track(
                 sliderState = state,
@@ -719,35 +695,29 @@ private fun Scrubber(
     )
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // While dragging, the time to jump to stands out: it is what will happen on release.
-        Text(formatClock(shown), fontFamily = Mono, fontSize = 13.sp, color = if (dragging) Tok.Signal else Tok.Bone)
+        Text(formatClock(shown), style = MaterialTheme.typography.bodySmall.copy(fontWeight = if (dragging) FontWeight.Bold else FontWeight.Normal), color = Tok.Bone)
         Spacer(Modifier.weight(1f))
         if (endsAt != null) Text("Ends $endsAt", style = MaterialTheme.typography.bodySmall, color = Tok.Dim)
         Spacer(Modifier.weight(1f))
-        Text(formatClock(video.duration), fontFamily = Mono, fontSize = 13.sp, color = Tok.Dim)
+        Text(formatClock(video.duration), style = MaterialTheme.typography.bodySmall, color = Tok.Dim)
     }
 }
 
-/** Back 10 s, play or pause (the one yellow key, largest and in the middle), forward 10 s. */
+/** Back 10 s, play or pause (the main key, largest and in the middle), forward 10 s. */
 @Composable
 private fun Transport(video: VideoState, enabled: Boolean, send: (Command) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        PhysicalKey("Back 10 seconds", { send(Command.Video(VideoAction.SKIP, -10f)) }, Modifier.weight(1f).height(64.dp), enabled = enabled) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Ico(R.drawable.ic_rewind, size = 24.dp)
-                Text("10", fontFamily = Mono, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = Tok.Bone)
-            }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        PhysicalKey("Back 10 seconds", { send(Command.Video(VideoAction.SKIP, -10f)) }, Modifier.size(72.dp), enabled = enabled) {
+            Text("−10", style = MaterialTheme.typography.titleMedium, modifier = Modifier.clearAndSetSemantics {})
         }
         PhysicalKey(
             if (video.playing) "Pause" else "Play",
             { send(Command.Video(VideoAction.TOGGLE)) },
-            Modifier.weight(1.4f).height(76.dp),
-            primary = true,
-        ) { Ico(if (video.playing) R.drawable.ic_pause else R.drawable.ic_play, tint = Tok.OnSignal, size = 32.dp) }
-        PhysicalKey("Forward 10 seconds", { send(Command.Video(VideoAction.SKIP, 10f)) }, Modifier.weight(1f).height(64.dp), enabled = enabled) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("10", fontFamily = Mono, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = Tok.Bone)
-                Ico(R.drawable.ic_fast_forward, size = 24.dp)
-            }
+            Modifier.size(84.dp),
+            tone = Tone.Primary,
+        ) { Ico(if (video.playing) R.drawable.ic_pause else R.drawable.ic_play, size = 32.dp) }
+        PhysicalKey("Forward 10 seconds", { send(Command.Video(VideoAction.SKIP, 10f)) }, Modifier.size(72.dp), enabled = enabled) {
+            Text("+10", style = MaterialTheme.typography.titleMedium, modifier = Modifier.clearAndSetSemantics {})
         }
     }
 }
@@ -757,8 +727,8 @@ private fun Transport(video: VideoState, enabled: Boolean, send: (Command) -> Un
 private fun PanelSection(title: String, trailing: String? = null, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 22.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title.uppercase(), style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.sp), color = Tok.Dim, modifier = Modifier.weight(1f))
-            if (trailing != null) Text(trailing, fontFamily = Mono, fontSize = 13.sp, color = Tok.Bone)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = Tok.Bone, modifier = Modifier.weight(1f))
+            if (trailing != null) Text(trailing, style = MaterialTheme.typography.bodySmall, color = Tok.Dim)
         }
         content()
     }
@@ -779,7 +749,7 @@ private fun AddressBar(page: BrowserState, onGo: (String) -> Unit) {
     }
 
     Row(
-        Modifier.fillMaxWidth().height(52.dp).fieldBox(editing, radius = 26.dp).padding(start = 16.dp, end = 4.dp),
+        Modifier.fillMaxWidth().height(52.dp).fieldBox(editing).padding(start = 18.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Ico(if (page.url.startsWith("http://")) R.drawable.ic_globe else R.drawable.ic_lock, tint = Tok.Dim, size = 18.dp)
@@ -788,8 +758,8 @@ private fun AddressBar(page: BrowserState, onGo: (String) -> Unit) {
             value = if (editing) text else shown.ifEmpty { "Start page" },
             onValueChange = { text = it },
             singleLine = true,
-            textStyle = TextStyle(fontFamily = Mono, fontSize = 14.sp, color = Tok.Bone),
-            cursorBrush = SolidColor(Tok.Signal),
+            textStyle = TextStyle(fontFamily = Inter, fontSize = 15.sp, color = Tok.Bone),
+            cursorBrush = SolidColor(Tok.Primary),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { go() }),
             modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged {
@@ -808,7 +778,8 @@ private fun Trackpad(
     link: BrowserLink,
     speed: () -> Float,
     modifier: Modifier,
-    hint: String = "One finger moves the cursor · Tap to click\nScroll with two fingers or the side strip",
+    hint: String = "Drag to move, tap to click\nTwo fingers to scroll",
+    fill: Color = Tok.Panel,
 ) {
     val density = LocalDensity.current.density
     val haptics = LocalHapticFeedback.current
@@ -828,6 +799,7 @@ private fun Trackpad(
     }
     TrailPad(
         hint = hint,
+        fill = fill,
         modifier = modifier.semantics {
             contentDescription = "Trackpad. Drag to move the pointer, tap to click, drag with two fingers to scroll."
         },
@@ -865,8 +837,6 @@ private fun ScrollStrip(link: BrowserLink, speed: () -> Float, modifier: Modifie
 
     Box(
         modifier
-            .clip(RoundedCornerShape(Radius.Large))
-            .background(Tok.Panel)
             .semantics { contentDescription = "Scroll strip. Drag up or down to scroll the page. Tap the arrows to move a screenful." }
             .onSizeChanged { height = it.height.toFloat() }
             .pointerInput(Unit) {
@@ -906,7 +876,7 @@ private fun ScrollStrip(link: BrowserLink, speed: () -> Float, modifier: Modifie
                 strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round,
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.dp.toPx(), 11.dp.toPx())),
             )
-            fingerY?.let { drawCircle(Tok.Signal, radius = 14.dp.toPx(), center = Offset(x, it)) }
+            fingerY?.let { drawCircle(Tok.Primary, radius = 14.dp.toPx(), center = Offset(x, it)) }
         }
         Box(Modifier.align(Alignment.TopCenter).padding(top = 16.dp)) { Ico(R.drawable.ic_chevron_up, tint = Tok.Dim, size = 24.dp) }
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp)) { Ico(R.drawable.ic_chevron_down, tint = Tok.Dim, size = 24.dp) }
@@ -927,7 +897,7 @@ private fun LiveKeyboard(link: BrowserLink) {
         runCatching { focus.requestFocus() }
     }
     Row(
-        Modifier.fillMaxWidth().height(52.dp).fieldBox(focused, radius = 26.dp).padding(start = 16.dp, end = 4.dp),
+        Modifier.fillMaxWidth().height(52.dp).fieldBox(focused).padding(start = 20.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicTextField(
@@ -946,8 +916,8 @@ private fun LiveKeyboard(link: BrowserLink) {
                 text = new
             },
             singleLine = true,
-            textStyle = TextStyle(fontFamily = Grotesk, fontSize = 16.sp, color = Tok.Bone),
-            cursorBrush = SolidColor(Tok.Signal),
+            textStyle = TextStyle(fontFamily = Inter, fontSize = 16.sp, color = Tok.Bone),
+            cursorBrush = SolidColor(Tok.Primary),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = {
                 link.send(Command.Key(KeyName.ENTER))
@@ -955,7 +925,7 @@ private fun LiveKeyboard(link: BrowserLink) {
             }),
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
-                    if (text.isEmpty()) Text("Click a text box on the TV, then type", fontFamily = Grotesk, fontSize = 16.sp, color = Tok.Dim)
+                    if (text.isEmpty()) Text("Click a text box on the TV, then type", fontFamily = Inter, fontSize = 16.sp, color = Tok.Dim)
                     inner()
                 }
             },

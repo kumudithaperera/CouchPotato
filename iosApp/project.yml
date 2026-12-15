@@ -11,11 +11,17 @@ targets:
   TvRemote:
     type: application
     platform: iOS
-    sources: [Sources]
+    sources:
+      - Sources
+      # The font and its licence are the Android app's own files.
+      - path: ../phone/src/main/res/font/inter.ttf
+        buildPhase: resources
+      - path: ../phone/src/main/assets/licenses/OFL-Inter.txt
+        buildPhase: resources
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: TV Remote
+        CFBundleDisplayName: CouchPotato
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UILaunchScreen: {}

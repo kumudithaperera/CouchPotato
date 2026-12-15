@@ -1,5 +1,7 @@
 package app.tvremote.phone.data
 
+import app.tvremote.protocol.WatchNote
+import app.tvremote.protocol.groupByShow
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

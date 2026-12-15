@@ -1,30 +1,18 @@
 package app.tvremote.shared
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import app.tvremote.atv.KeyValueStore
-import app.tvremote.lan.AcController
-import app.tvremote.lan.PrinterController
-import app.tvremote.atv.browser.BrowserLink
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -33,11 +21,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import app.tvremote.atv.Connection
+import app.tvremote.atv.KeyValueStore
 import app.tvremote.atv.Tv
 import app.tvremote.atv.TvController
+import app.tvremote.atv.browser.BrowserLink
+import app.tvremote.lan.AcController
+import app.tvremote.lan.PrinterController
 import kotlinx.coroutines.flow.StateFlow
 
 /** Finds TVs on the Wi-Fi while [start]ed. */
@@ -50,7 +48,7 @@ internal interface Discovery {
     fun stop()
 }
 
-/** All devices first; the TV entry holds the TV flow: choose a TV, pair with it, then the Remote and Browser tabs. */
+/** All devices first; the TV entry holds the TV flow: choose a TV, pair with it, then the Remote, Browser and Notes tabs. */
 @Composable
 internal fun App(
     controller: TvController,
@@ -65,12 +63,11 @@ internal fun App(
     onStyle: (Appearance) -> Unit = {},
 ) {
     var appearance by remember { mutableStateOf(Appearance.from(prefs.get("appearance"))) }
+    val notes = remember { NoteStore(prefs) }
     Tok.use(isDark(appearance))
     // Tells the phone, so the status bar and the keyboard match the chosen look.
     LaunchedEffect(appearance) { onStyle(appearance) }
     val ui by controller.state.collectAsState()
-    val acUi by ac.ui.collectAsState()
-    val printerUi by printer.ui.collectAsState()
     val waitingDocument by printInbox.pending.collectAsState()
     val rejectedFile by printInbox.rejected.collectAsState()
     // The app always opens on All devices; null means that screen is showing.
@@ -94,7 +91,15 @@ internal fun App(
       Box(Modifier.weight(1f).fillMaxWidth()) {
         val tv = ui.tv
         when {
-            device == null -> DeviceHome(ui, acUi, printerUi, appearance, onAppearance = { appearance = it; prefs.set("appearance", it.name) }, onOpenTv = { device = Device.Tv }, onOpenAc = { device = Device.Ac }, onOpenPrinter = { device = Device.Printer })
+            device == null -> DeviceHome(
+                ui, ac, printer,
+                onTvKey = controller::key,
+                appearance = appearance,
+                onAppearance = { appearance = it; prefs.set("appearance", it.name) },
+                onOpenTv = { device = Device.Tv },
+                onOpenAc = { device = Device.Ac },
+                onOpenPrinter = { device = Device.Printer },
+            )
             device == Device.Ac -> AcFlow(ac, onBack = toDevices)
             device == Device.Printer -> PrinterFlow(printer, printInbox, decodePreview, onBack = toDevices)
             ui.tv == null || picking -> TvPickerScreen(
@@ -120,6 +125,7 @@ internal fun App(
                 host = tv.host,
                 link = browser,
                 prefs = prefs,
+                notes = notes,
                 remoteConnected = ui.connection is Connection.Connected,
                 onOpenOnTv = {
                     controller.launch(BROWSER_APP_LINK)
@@ -127,6 +133,7 @@ internal fun App(
                 },
                 onBack = { tab = Tab.Remote },
             )
+            tab == Tab.Notes -> NotesScreen(notes)
             else -> RemoteScreen(
                 ui, controller,
                 onDevices = toDevices,
@@ -155,26 +162,19 @@ internal fun App(
 /** What the app can control. */
 internal enum class Device { Tv, Ac, Printer }
 
-internal enum class Tab(val label: String, val icon: Icon) { Remote("Remote", Icon.Tv), Browser("Browser", Icon.MousePointer) }
+internal enum class Tab(val label: String) { Remote("Remote"), Browser("Browser"), Notes("Notes") }
 
-/** Remote | Browser, in the Android app's order and look. */
+/** Remote | Browser | Notes as plain words, the selected one in full ink, like the Android app. */
 @Composable
 private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Tok.Ground)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Tok.Seam))
-        Row(Modifier.fillMaxWidth().height(64.dp).padding(top = 8.dp)) {
-            Tab.entries.forEach { t ->
-                val color = if (t == selected) Tok.Signal else Tok.Dim
-                Column(
-                    Modifier.weight(1f).fillMaxSize()
-                        .semantics { this.selected = t == selected }
-                        .clickable(role = Role.Tab, onClick = { onSelect(t) }),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Ico(t.icon, tint = color, size = 24.dp)
-                    Txt(t.label, Type.Small.copy(color = color, fontWeight = FontWeight.SemiBold))
-                }
+    Row(Modifier.fillMaxWidth().background(Tok.Ground).padding(horizontal = 20.dp)) {
+        Tab.entries.forEach { t ->
+            val on = t == selected
+            Box(
+                Modifier.weight(1f).heightIn(min = 64.dp).selectable(selected = on, role = Role.Tab, onClick = { onSelect(t) }),
+                contentAlignment = Alignment.Center,
+            ) {
+                Txt(t.label, Type.Body.copy(color = if (on) Tok.Bone else Tok.Dim, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal))
             }
         }
     }

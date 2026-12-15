@@ -1,7 +1,6 @@
 package app.tvremote.shared
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -13,11 +12,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -33,16 +32,16 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.tvremote.atv.Connection
 import app.tvremote.atv.Keys
 import app.tvremote.atv.TvController
 import app.tvremote.atv.UiState
 
-private val ROCKER_WIDTH = 62.dp
-private val PAD_GAP = 12.dp
+private val KEY_GAP = 16.dp
 
-/** The Remote tab of the Android app's revamp, with the keys this iPhone version supports. */
+/** The Remote tab, with the keys this iPhone version supports. */
 @Composable
 internal fun RemoteScreen(
     ui: UiState,
@@ -53,6 +52,7 @@ internal fun RemoteScreen(
     openSettings: () -> Unit,
 ) {
     val connected = ui.connection is Connection.Connected
+    val offline = ui.connection is Connection.Failed || ui.connection == Connection.Idle
     val tvName = ui.tv?.name ?: "TV"
     var menuOpen by remember { mutableStateOf(false) }
     var forgetting by remember { mutableStateOf(false) }
@@ -60,30 +60,38 @@ internal fun RemoteScreen(
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            RemoteHeader(tvName, statusLine(ui), lampFor(ui.connection), connected, onDevices, onSwitchTv, onPower = { key(Keys.POWER) }) {
-                HeaderButton(Icon.More, "More options") { menuOpen = true }
-            }
+            RemoteHeader(tvName, statusLine(ui), offline, connected, onDevices, onSwitchTv, onPower = { key(Keys.POWER) }) { menuOpen = true }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val width = maxWidth - 40.dp
-                // The design's 276dp pad beside a 62dp volume rocker; narrower phones shrink the pad, not the keys.
-                val pad = minOf(276.dp, width - ROCKER_WIDTH - PAD_GAP)
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 16.dp)) {
-                    OfflineCard(ui, controller, onSwitchTv, openSettings)
-                    Spacer(Modifier.height(20.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PAD_GAP)) {
-                        DPad(onKey = { key(it.code) }, diameter = pad, enabled = connected)
-                        VolumeRocker(key, enabled = connected, modifier = Modifier.width(ROCKER_WIDTH).height(pad))
+                val pad = minOf(320.dp, width)
+                // Three round keys, the rocker and their gaps; narrower phones shrink the keys.
+                val round = minOf(72.dp, (width - KEY_GAP * 3) / 3.92f)
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (offline) {
+                        OfflineCard(ui, controller, onSwitchTv, openSettings)
+                        Spacer(Modifier.height(32.dp))
+                        DPad(key, enabled = false, diameter = pad, outline = true)
+                        return@Column
                     }
-                    Spacer(Modifier.height(26.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PhysicalKey("Back", { key(Keys.BACK) }, Modifier.weight(1.5f).height(68.dp), enabled = connected) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Ico(Icon.ArrowLeft)
-                                Spacer(Modifier.width(8.dp))
-                                Txt("Back", Type.Label)
+                    DPad(key, enabled = connected, diameter = pad)
+                    Spacer(Modifier.height(24.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(KEY_GAP)) {
+                        val size = Modifier.size(round)
+                        Column(verticalArrangement = Arrangement.spacedBy(KEY_GAP)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(KEY_GAP)) {
+                                IconKey(Icon.ArrowLeft, "Back", { key(Keys.BACK) }, Modifier.width(round * 2 + KEY_GAP).height(round), enabled = connected)
+                                IconKey(Icon.House, "Home", { key(Keys.HOME) }, size, enabled = connected)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(KEY_GAP)) {
+                                IconKey(Icon.Rewind, "Rewind", { key(Keys.MEDIA_REWIND) }, size, repeat = true, enabled = connected)
+                                IconKey(Icon.Play, "Play or pause", { key(Keys.MEDIA_PLAY_PAUSE) }, size, enabled = connected, tone = Tone.Primary)
+                                IconKey(Icon.FastForward, "Fast forward", { key(Keys.MEDIA_FAST_FORWARD) }, size, repeat = true, enabled = connected)
                             }
                         }
-                        PhysicalKey("Home", { key(Keys.HOME) }, Modifier.weight(1f).height(68.dp), enabled = connected) { Ico(Icon.House) }
+                        VolumeRocker(key, enabled = connected, modifier = Modifier.width(round * 0.92f).height(round * 2 + KEY_GAP))
                     }
                     if (connected && ui.volumeControl == false) VolumeNote()
                 }
@@ -93,9 +101,9 @@ internal fun RemoteScreen(
             Menu(
                 onDismiss = { menuOpen = false },
                 items = listOf(
-                    "Switch TV" to onSwitchTv,
-                    "Pair again" to controller::repair,
-                    "Forget this TV" to { forgetting = true },
+                    MenuItem("Switch TV", value = tvName, chevron = true, onClick = onSwitchTv),
+                    MenuItem("Pair again", chevron = true, onClick = controller::repair),
+                    MenuItem("Forget this TV", danger = true) { forgetting = true },
                 ),
             )
         }
@@ -114,15 +122,6 @@ internal fun RemoteScreen(
     }
 }
 
-private val DPadKey.code: Int
-    get() = when (this) {
-        DPadKey.Up -> Keys.DPAD_UP
-        DPadKey.Down -> Keys.DPAD_DOWN
-        DPadKey.Left -> Keys.DPAD_LEFT
-        DPadKey.Right -> Keys.DPAD_RIGHT
-        DPadKey.Ok -> Keys.DPAD_CENTER
-    }
-
 internal fun statusLine(ui: UiState): String = when (ui.connection) {
     Connection.Connected -> when {
         ui.poweredOn == false -> "Connected · TV is off"
@@ -133,48 +132,35 @@ internal fun statusLine(ui: UiState): String = when (ui.connection) {
     else -> "Not connected"
 }
 
-internal fun lampFor(c: Connection): Lamp = when (c) {
-    Connection.Connected -> Lamp.Ok
-    Connection.Connecting, is Connection.Pairing -> Lamp.Busy
-    else -> Lamp.Fault
-}
-
-/** Back to All devices, then the TV name opens the TV list; Power sits apart from Home, then the menu. */
+/** The Remote tab's header: back to All devices, the TV name opens the TV list, then the menu and Power. */
 @Composable
 private fun RemoteHeader(
     tvName: String,
     status: String,
-    lamp: Lamp,
+    fault: Boolean,
     connected: Boolean,
     onDevices: () -> Unit,
     onSwitchTv: () -> Unit,
     onPower: () -> Unit,
-    menu: @Composable () -> Unit,
+    onMenu: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().height(64.dp).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        HeaderButton(Icon.ArrowLeft, "All devices", onDevices)
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        HeaderButton(Icon.ChevronLeft, "All devices", onDevices)
         Column(
             Modifier.weight(1f).clip(RoundedCornerShape(Radius.Medium))
-                .clickable(role = Role.Button, onClick = onSwitchTv)
+                .clickable(role = Role.Button, onClickLabel = "Switch TV", onClick = onSwitchTv)
                 .semantics(mergeDescendants = true) { contentDescription = "$tvName, $status. Switch TV" }
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 4.dp, vertical = 4.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Txt(tvName, Type.Title, Modifier.weight(1f, fill = false), maxLines = 1)
                 Spacer(Modifier.width(6.dp))
-                Ico(Icon.ChevronDown, tint = Tok.Dim, size = 18.dp)
+                Ico(Icon.ChevronDown, tint = Tok.Dim, size = 16.dp)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).background(lamp.color, CircleShape))
-                Spacer(Modifier.width(7.dp))
-                Txt(status, Type.Small, maxLines = 1)
-            }
+            Txt(status, Type.Small.copy(color = if (fault) Tok.Fault else Tok.Dim), maxLines = 2)
         }
-        if (connected) {
-            PhysicalKey("Power", onPower, Modifier.size(48.dp)) { Ico(Icon.Power, size = 20.dp) }
-            Spacer(Modifier.width(4.dp))
-        }
-        menu()
+        HeaderButton(Icon.More, "More options", onMenu)
+        if (connected) HeaderButton(Icon.Power, "Power", onPower)
     }
 }
 
@@ -183,20 +169,21 @@ private fun RemoteHeader(
 private fun OfflineCard(ui: UiState, controller: TvController, onSwitchTv: () -> Unit, openSettings: () -> Unit) {
     val name = ui.tv?.name ?: "the TV"
     when (val c = ui.connection) {
-        is Connection.Failed -> when {
-            c.localNetworkDenied -> LocalNetworkCard(openSettings)
-            c.needsRepair -> ProblemCard("Pair with $name again", c.message) {
-                PillButton("Pair again", controller::repair, Modifier.weight(1f), primary = true, icon = Icon.Link)
-                PillButton("Choose a TV", onSwitchTv, Modifier.weight(1f))
-            }
-            else -> ProblemCard("Can't reach $name", c.message) {
-                PillButton("Retry", controller::connect, Modifier.weight(1f), primary = true, icon = Icon.Refresh)
-                PillButton("Choose a TV", onSwitchTv, Modifier.weight(1f))
+        is Connection.Failed -> if (c.localNetworkDenied) {
+            LocalNetworkCard(openSettings)
+        } else {
+            Problem(if (c.needsRepair) "Pair with $name again" else "Can't reach $name", c.message) {
+                if (c.needsRepair) {
+                    PillButton("Pair again", controller::repair, Modifier.weight(1f), primary = true, height = 52.dp)
+                } else {
+                    PillButton("Retry now", controller::connect, Modifier.weight(1f), primary = true, height = 52.dp)
+                }
+                PillButton("Choose a TV", onSwitchTv, Modifier.weight(1f), height = 52.dp)
             }
         }
-        Connection.Idle -> ProblemCard("Not connected", "The remote isn't connected to $name.") {
-            PillButton("Connect", controller::connect, Modifier.weight(1f), primary = true)
-            PillButton("Choose a TV", onSwitchTv, Modifier.weight(1f))
+        Connection.Idle -> Problem("Not connected", "The remote isn't connected to $name.") {
+            PillButton("Connect", controller::connect, Modifier.weight(1f), primary = true, height = 52.dp)
+            PillButton("Choose a TV", onSwitchTv, Modifier.weight(1f), height = 52.dp)
         }
         else -> Unit
     }
@@ -205,11 +192,11 @@ private fun OfflineCard(ui: UiState, controller: TvController, onSwitchTv: () ->
 /** Shown when the Chromecast says it won't pass volume on to the TV, so dead volume keys aren't a mystery. */
 @Composable
 private fun VolumeNote() {
-    Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.Top) {
-        Ico(Icon.Alert, tint = Tok.Dim, size = 18.dp)
-        Spacer(Modifier.width(10.dp))
-        Txt("Volume isn't reaching your TV: HDMI-CEC volume control is switched off on this Chromecast.", Type.Small)
-    }
+    Txt(
+        "Volume isn't reaching your TV: HDMI-CEC volume control is switched off on this Chromecast.",
+        Type.Small.copy(textAlign = TextAlign.Center),
+        Modifier.fillMaxWidth().padding(top = 16.dp),
+    )
 }
 
 /** A scrim that closes on tap, with [content] on top. */
@@ -226,38 +213,17 @@ internal fun Overlay(onDismiss: () -> Unit, alignment: Alignment, content: @Comp
     }
 }
 
-/** The "Remote menu": a panel with plain rows; with [dangerLast], the last row is destructive, in the fault colour. */
-@Composable
-internal fun Menu(onDismiss: () -> Unit, items: List<Pair<String, () -> Unit>>, dangerLast: Boolean = true) {
-    Overlay(onDismiss, Alignment.TopEnd) {
-        Column(Modifier.width(240.dp).clip(RoundedCornerShape(Radius.Medium)).background(Tok.Panel).border(1.dp, Tok.Seam, RoundedCornerShape(Radius.Medium))) {
-            items.forEachIndexed { i, (label, action) ->
-                val danger = dangerLast && i == items.lastIndex
-                if (danger) Box(Modifier.fillMaxWidth().height(1.dp).background(Tok.Seam))
-                Txt(
-                    label,
-                    Type.Body.copy(color = if (danger) Tok.Fault else Tok.Bone),
-                    Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                        onDismiss()
-                        action()
-                    }.padding(horizontal = 16.dp, vertical = 15.dp),
-                )
-            }
-        }
-    }
-}
-
 @Composable
 internal fun Confirm(title: String, body: String, action: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     Overlay(onDismiss, Alignment.Center) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.Large)).background(Tok.Panel).padding(20.dp)) {
-            Txt(title, Type.Title)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.Large)).background(Tok.Panel).padding(24.dp)) {
+            Txt(title, Type.Headline)
             Spacer(Modifier.height(8.dp))
             Txt(body, Type.Body)
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 TextAction("Cancel", onDismiss)
-                PillButton(action, onConfirm, primary = true)
+                PillButton(action, onConfirm, primary = true, height = 48.dp)
             }
         }
     }
