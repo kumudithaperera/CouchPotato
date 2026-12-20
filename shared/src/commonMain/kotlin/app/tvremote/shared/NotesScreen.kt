@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.tvremote.protocol.WatchNote
 import app.tvremote.protocol.clockText
@@ -90,7 +91,7 @@ internal fun NotesScreen(notes: NoteStore) {
                                 Box(
                                     Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(Radius.Key)).background(Tok.Panel).padding(horizontal = 16.dp),
                                     contentAlignment = Alignment.Center,
-                                ) { Txt(if (next.isEmpty()) "+ note" else "+ $next", Type.Strong) }
+                                ) { Txt(if (next.isEmpty()) "+ note" else "+ $next", Type.Strong.copy(fontFamily = FontFamily.Monospace)) }
                             }
                             group.notes.forEach { note ->
                                 NoteLine(note, now, onClick = { editing = note.id })

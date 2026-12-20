@@ -94,7 +94,7 @@ fun NotesScreen(notes: WatchNotes) {
                             Box(
                                 Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(Radius.Key)).background(Tok.Panel).padding(horizontal = 16.dp),
                                 contentAlignment = Alignment.Center,
-                            ) { Text(if (next.isEmpty()) "+ note" else "+ $next", style = MaterialTheme.typography.titleSmall, color = Tok.Bone) }
+                            ) { Text(if (next.isEmpty()) "+ note" else "+ $next", style = MaterialTheme.typography.titleSmall.copy(fontFamily = Mono), color = Tok.Bone) }
                         }
                         group.notes.forEach { note ->
                             NoteLine(note, now, onClick = { editing = note.id })
