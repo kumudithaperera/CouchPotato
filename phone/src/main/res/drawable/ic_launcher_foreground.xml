@@ -1,17 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A simple remote: rounded body, a ring for the D-pad, two buttons. -->
+<!-- CouchPotato mark: a smiling potato in an armchair. The seams are strokes in the
+     background colour, so keep the icon background (ic_launcher_background) a flat colour. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#E8EEF6"
-        android:pathData="M44,26h20a8,8 0,0 1,8 8v40a8,8 0,0 1,-8 8h-20a8,8 0,0 1,-8 -8v-40a8,8 0,0 1,8 -8z" />
-    <path
-        android:fillColor="#1E2A3A"
-        android:pathData="M54,36a10,10 0,1 1,0 20a10,10 0,1 1,0 -20zM54,41a5,5 0,1 0,0 10a5,5 0,1 0,0 -10z" />
-    <path
-        android:fillColor="#4C8DF6"
-        android:pathData="M47,62a3,3 0,1 1,0 6a3,3 0,1 1,0 -6zM61,62a3,3 0,1 1,0 6a3,3 0,1 1,0 -6z" />
+    <group
+        android:pivotX="0"
+        android:pivotY="0"
+        android:scaleX="0.34"
+        android:scaleY="0.34"
+        android:translateX="20"
+        android:translateY="18.3">
+        <path
+            android:fillColor="#000000"
+            android:pathData="M70,46h60a32,32 0 0 1 32,32v22a32,32 0 0 1 -32,32h-60a32,32 0 0 1 -32,-32v-22a32,32 0 0 1 32,-32z" />
+        <path
+            android:fillColor="#000000"
+            android:strokeColor="#EEEEEC"
+            android:strokeWidth="7"
+            android:pathData="M34,88h4a20,20 0 0 1 20,20v36a20,20 0 0 1 -20,20h-4a20,20 0 0 1 -20,-20v-36a20,20 0 0 1 20,-20z" />
+        <path
+            android:fillColor="#000000"
+            android:strokeColor="#EEEEEC"
+            android:strokeWidth="7"
+            android:pathData="M162,88h4a20,20 0 0 1 20,20v36a20,20 0 0 1 -20,20h-4a20,20 0 0 1 -20,-20v-36a20,20 0 0 1 20,-20z" />
+        <path
+            android:fillColor="#000000"
+            android:strokeColor="#EEEEEC"
+            android:strokeWidth="7"
+            android:pathData="M46,116h108a16,16 0 0 1 16,16v12a16,16 0 0 1 -16,16h-108a16,16 0 0 1 -16,-16v-12a16,16 0 0 1 16,-16z" />
+        <group
+            android:pivotX="100"
+            android:pivotY="110"
+            android:scaleX="0.92"
+            android:scaleY="0.92">
+            <group
+                android:pivotX="100"
+                android:pivotY="82"
+                android:rotation="-5">
+                <path
+                    android:fillColor="#EEEEEC"
+                    android:pathData="M62,86 C58,70 70,56 88,55 C97,54 102,58 110,57 C126,55 142,66 139,84 C137,100 124,111 106,110 C96,110 91,106 82,107 C68,108 64,98 62,86 Z" />
+                <path
+                    android:fillColor="#000000"
+                    android:pathData="M80.5,80a5.5,5.5 0,1 0,11 0a5.5,5.5 0,1 0,-11 0z" />
+                <path
+                    android:fillColor="#000000"
+                    android:pathData="M108,78a5,5 0,1 0,10 0a5,5 0,1 0,-10 0z" />
+                <path
+                    android:strokeColor="#000000"
+                    android:strokeWidth="5"
+                    android:strokeLineCap="round"
+                    android:pathData="M84,92 Q100,106 118,91" />
+            </group>
+        </group>
+    </group>
 </vector>
